@@ -303,6 +303,7 @@ class Game {
     this.platforms = [];
     this.conveyors = [];
     this.barriers = [];
+    this.hazards = [];
     this.goal = { x: 710, y: 294 };
     this.loadLevel(this.selectedLevel);
     this.cables = this.createCables();
@@ -330,6 +331,7 @@ class Game {
     const mainMenu = document.getElementById("main-menu");
     const levelPanel = document.getElementById("level-select-panel");
     const instructionsPanel = document.getElementById("instructions-panel");
+    const failurePanel = document.getElementById("failure-panel");
     const inGameControls = document.getElementById("in-game-controls");
     const rheostatConsole = document.getElementById("rheostat-console");
     const slider = document.getElementById("rheostat-slider");
@@ -344,8 +346,14 @@ class Game {
       coilOutputEl.textContent = `COIL GLOW: ${glowPct}%`;
     };
 
-    const showPanel = (panel) => {
+    this.showFailurePanel = () => {
       [mainMenu, levelPanel, instructionsPanel].forEach((p) => p.classList.remove("active"));
+      failurePanel.classList.add("active");
+      rheostatConsole.classList.add("hidden");
+    };
+
+    const showPanel = (panel) => {
+      [mainMenu, levelPanel, instructionsPanel, failurePanel].forEach((p) => p.classList.remove("active"));
       if (panel) panel.classList.add("active");
     };
 
@@ -396,6 +404,24 @@ class Game {
     document.getElementById("btn-sound-ingame").addEventListener("click", handleSoundToggle);
 
     document.getElementById("btn-menu-return").addEventListener("click", () => {
+      this.sound.playClick(380);
+      this.state = "MENU";
+      inGameControls.classList.add("hidden");
+      rheostatConsole.classList.add("hidden");
+      showPanel(mainMenu);
+    });
+
+    document.getElementById("btn-retry").addEventListener("click", () => {
+      this.sound.playClick(560, 0.08);
+      this.loadLevel(this.selectedLevel);
+      this.state = "PLAYING";
+      showPanel(null);
+      inGameControls.classList.remove("hidden");
+      rheostatConsole.classList.remove("hidden");
+      this.syncRheostatUI();
+    });
+
+    document.getElementById("btn-fail-menu").addEventListener("click", () => {
       this.sound.playClick(380);
       this.state = "MENU";
       inGameControls.classList.add("hidden");
@@ -493,11 +519,18 @@ class Game {
       this.barriers = [
         { x: 520, y1: 356, y2: 424, offset: 0.0 },
       ];
+      this.hazards = [
+        { x: 455, y: CONFIG.FLOOR_Y, w: 32, h: 34 },
+      ];
       this.goal = { x: 710, y: 294 };
     } else {
       this.platforms = this.createPlatforms();
       this.conveyors = this.createConveyors();
       this.barriers = this.createBarriers();
+      this.hazards = [
+        { x: 380, y: CONFIG.FLOOR_Y, w: 36, h: 38 },
+        { x: 580, y: CONFIG.FLOOR_Y, w: 36, h: 38 },
+      ];
       this.goal = { x: 480, y: 204 };
     }
   }
@@ -645,6 +678,19 @@ class Game {
         }
       }
 
+      // Check overheating glass anode hazards
+      for (const h of this.hazards) {
+        const hitX = Math.abs(this.player.x - h.x) < halfW + h.w * 0.42;
+        const hitY = this.player.y > h.y - h.h && this.player.y - this.player.h < h.y;
+        if (hitX && hitY) {
+          this.state = "FAILED";
+          this.shakeTime = 0.24;
+          this.sound.playClick(120, 0.22);
+          if (this.showFailurePanel) this.showFailurePanel();
+          return;
+        }
+      }
+
       // Check goal terminal
       if (Math.abs(this.player.x - this.goal.x) < 24 && Math.abs(this.player.y - this.goal.y) < 36) {
         this.sound.playClick(780, 0.15);
@@ -682,6 +728,7 @@ class Game {
     this.drawChambers(ctx);
     this.drawPlatforms(ctx);
     this.drawConveyors(ctx);
+    this.drawHazards(ctx);
     this.drawBarriers(ctx);
     if (this.state === "PLAYING") {
       this.drawGoal(ctx);
@@ -898,6 +945,49 @@ class Game {
     ctx.fillText("2. RHEOSTAT: Q / E (OR SLIDER)", 330, 388);
     ctx.fillText("3. CROSS ON CYAN", 520, 326);
     ctx.restore();
+  }
+
+  drawHazards(ctx) {
+    const pulse = 0.65 + 0.35 * Math.sin(this.elapsed * 7);
+    for (const h of this.hazards) {
+      ctx.save();
+      const left = h.x - h.w / 2;
+      const top = h.y - h.h;
+
+      // Ambient heat glow
+      const heatGlow = ctx.createRadialGradient(h.x, h.y - h.h * 0.5, 4, h.x, h.y - h.h * 0.5, h.w * 1.1);
+      heatGlow.addColorStop(0, `rgba(239, 68, 68, ${(0.35 * pulse).toFixed(2)})`);
+      heatGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = heatGlow;
+      ctx.fillRect(left - 16, top - 16, h.w + 32, h.h + 20);
+
+      // Overheating glass anode dome
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 14 * pulse;
+      const domeGrad = ctx.createLinearGradient(0, top, 0, h.y);
+      domeGrad.addColorStop(0, "#fca5a5");
+      domeGrad.addColorStop(0.45, "#ef4444");
+      domeGrad.addColorStop(1, "#991b1b");
+      ctx.fillStyle = domeGrad;
+      ctx.beginPath();
+      ctx.roundRect(left + 4, top, h.w - 8, h.h - 6, [12, 12, 2, 2]);
+      ctx.fill();
+
+      // Hazard base
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(left, h.y - 8, h.w, 8);
+      ctx.strokeRect(left, h.y - 8, h.w, 8);
+
+      // Warning label
+      ctx.fillStyle = `rgba(252, 165, 165, ${pulse.toFixed(2)})`;
+      ctx.font = "700 9px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("HOT", h.x, top - 8);
+      ctx.restore();
+    }
   }
 
   drawBarriers(ctx) {
@@ -1190,6 +1280,19 @@ class Game {
             this.shakeTime = 0.16;
             this.sound.playClick(160, 0.12);
           }
+        }
+      }
+
+      // Check overheating glass anode hazards
+      for (const h of this.hazards) {
+        const hitX = Math.abs(this.player.x - h.x) < halfW + h.w * 0.42;
+        const hitY = this.player.y > h.y - h.h && this.player.y - this.player.h < h.y;
+        if (hitX && hitY) {
+          this.state = "FAILED";
+          this.shakeTime = 0.24;
+          this.sound.playClick(120, 0.22);
+          if (this.showFailurePanel) this.showFailurePanel();
+          return;
         }
       }
 

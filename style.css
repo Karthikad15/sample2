@@ -188,6 +188,18 @@ body {
   text-shadow: 0 0 10px rgba(255, 166, 43, 0.4);
 }
 
+.danger-title {
+  color: #ef4444;
+  text-shadow: 0 0 12px rgba(239, 68, 68, 0.55);
+}
+
+.failure-desc {
+  font-size: 13px;
+  color: #cbd5e1;
+  text-align: center;
+  line-height: 1.5;
+}
+
 /* Level Grid */
 .level-grid {
   display: grid;
