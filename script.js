@@ -331,8 +331,9 @@ class Game {
     this.shakeTime = 0;
     this.isRunning = false;
 
-    this.state = "MENU"; // "MENU" | "PLAYING" | "LEVEL_COMPLETE"
+    this.state = "MENU"; // "MENU" | "PLAYING" | "FAILED" | "WIN"
     this.selectedLevel = 1;
+    this.unlockedLevel = 1;
     this.resistance = 0.5; // Node A: 0.0 (max glow) -> 1.0 (min glow)
     this.resistanceB = 0.5; // Node B (Level 2+)
     this.tutorialStep = 0;
@@ -374,6 +375,9 @@ class Game {
     const levelPanel = document.getElementById("level-select-panel");
     const instructionsPanel = document.getElementById("instructions-panel");
     const failurePanel = document.getElementById("failure-panel");
+    const winPanel = document.getElementById("win-panel");
+    const winDesc = document.getElementById("win-desc");
+    const btnNextLevel = document.getElementById("btn-next-level");
     const inGameControls = document.getElementById("in-game-controls");
     const rheostatConsole = document.getElementById("rheostat-console");
     const slider = document.getElementById("rheostat-slider");
@@ -400,14 +404,36 @@ class Game {
       }
     };
 
+    this.updateLevelCards = () => {
+      document.querySelectorAll(".level-card").forEach((card) => {
+        const lvl = Number(card.dataset.level) || 1;
+        card.classList.toggle("locked", lvl > this.unlockedLevel);
+      });
+    };
+    this.updateLevelCards();
+
     this.showFailurePanel = () => {
-      [mainMenu, levelPanel, instructionsPanel].forEach((p) => p.classList.remove("active"));
+      [mainMenu, levelPanel, instructionsPanel, winPanel].forEach((p) => p.classList.remove("active"));
       failurePanel.classList.add("active");
       rheostatConsole.classList.add("hidden");
     };
 
-    const showPanel = (panel) => {
+    this.showWinPanel = () => {
       [mainMenu, levelPanel, instructionsPanel, failurePanel].forEach((p) => p.classList.remove("active"));
+      const hasNext = this.selectedLevel < 4;
+      btnNextLevel.style.display = hasNext ? "block" : "none";
+      winDesc.textContent =
+        this.selectedLevel === 1
+          ? "Level 1 cleared! Level 2 (Series Load) is now unlocked."
+          : hasNext
+            ? `Level ${this.selectedLevel} stabilized! Proceed to the next sector.`
+            : "All laboratory stages stabilized!";
+      winPanel.classList.add("active");
+      rheostatConsole.classList.add("hidden");
+    };
+
+    const showPanel = (panel) => {
+      [mainMenu, levelPanel, instructionsPanel, failurePanel, winPanel].forEach((p) => p.classList.remove("active"));
       if (panel) panel.classList.add("active");
     };
 
@@ -484,6 +510,34 @@ class Game {
       showPanel(mainMenu);
     });
 
+    btnNextLevel.addEventListener("click", () => {
+      this.sound.playClick(640, 0.09);
+      this.loadLevel(this.selectedLevel + 1);
+      this.state = "PLAYING";
+      showPanel(null);
+      inGameControls.classList.remove("hidden");
+      rheostatConsole.classList.remove("hidden");
+      this.syncRheostatUI();
+    });
+
+    document.getElementById("btn-win-restart").addEventListener("click", () => {
+      this.sound.playClick(560, 0.08);
+      this.loadLevel(this.selectedLevel);
+      this.state = "PLAYING";
+      showPanel(null);
+      inGameControls.classList.remove("hidden");
+      rheostatConsole.classList.remove("hidden");
+      this.syncRheostatUI();
+    });
+
+    document.getElementById("btn-win-menu").addEventListener("click", () => {
+      this.sound.playClick(380);
+      this.state = "MENU";
+      inGameControls.classList.add("hidden");
+      rheostatConsole.classList.add("hidden");
+      showPanel(mainMenu);
+    });
+
     slider.addEventListener("input", (e) => {
       this.setResistance(Number(e.target.value) / 100);
     });
@@ -506,10 +560,15 @@ class Game {
 
     document.querySelectorAll(".level-card").forEach((card) => {
       card.addEventListener("click", () => {
+        const lvl = Number(card.dataset.level) || 1;
+        if (lvl > this.unlockedLevel) {
+          this.sound.playClick(200, 0.06);
+          return;
+        }
         this.sound.playClick(540);
         document.querySelectorAll(".level-card").forEach((c) => c.classList.remove("selected"));
         card.classList.add("selected");
-        this.selectedLevel = Number(card.dataset.level) || 1;
+        this.selectedLevel = lvl;
       });
     });
   }
@@ -769,14 +828,15 @@ class Game {
         }
       }
 
-      // Check goal terminal
+      // Check goal terminal (Win Condition)
       if (Math.abs(this.player.x - this.goal.x) < 24 && Math.abs(this.player.y - this.goal.y) < 36) {
         this.sound.playClick(780, 0.15);
-        if (this.selectedLevel < 4) {
-          this.loadLevel(this.selectedLevel + 1);
-        } else {
-          this.loadLevel(1);
+        this.state = "WIN";
+        if (this.selectedLevel >= this.unlockedLevel && this.unlockedLevel < 4) {
+          this.unlockedLevel = this.selectedLevel + 1;
+          if (this.updateLevelCards) this.updateLevelCards();
         }
+        if (this.showWinPanel) this.showWinPanel();
       }
     }
 
@@ -1444,14 +1504,15 @@ class Game {
         }
       }
 
-      // Check goal terminal
+      // Check goal terminal (Win Condition)
       if (Math.abs(this.player.x - this.goal.x) < 24 && Math.abs(this.player.y - this.goal.y) < 36) {
         this.sound.playClick(780, 0.15);
-        if (this.selectedLevel < 4) {
-          this.loadLevel(this.selectedLevel + 1);
-        } else {
-          this.loadLevel(1);
+        this.state = "WIN";
+        if (this.selectedLevel >= this.unlockedLevel && this.unlockedLevel < 4) {
+          this.unlockedLevel = this.selectedLevel + 1;
+          if (this.updateLevelCards) this.updateLevelCards();
         }
+        if (this.showWinPanel) this.showWinPanel();
       }
     }
 

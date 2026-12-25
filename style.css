@@ -193,6 +193,17 @@ body {
   text-shadow: 0 0 12px rgba(239, 68, 68, 0.55);
 }
 
+.win-title {
+  color: #38bdf8;
+  text-shadow: 0 0 14px rgba(56, 189, 248, 0.65);
+}
+
+.level-card.locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: grayscale(0.6);
+}
+
 .failure-desc {
   font-size: 13px;
   color: #cbd5e1;

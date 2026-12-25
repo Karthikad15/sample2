@@ -91,8 +91,19 @@
           <h2 class="panel-title danger-title">THERMAL OVERLOAD</h2>
           <p class="failure-desc">Contact with an overheating glass anode caused a circuit failure.</p>
           <div class="menu-actions">
-            <button id="btn-retry" class="btn btn-primary">RETRY LEVEL</button>
+            <button id="btn-retry" class="btn btn-primary">RESTART LEVEL</button>
             <button id="btn-fail-menu" class="btn">MAIN MENU</button>
+          </div>
+        </section>
+
+        <!-- Win / Completion Panel -->
+        <section id="win-panel" class="menu-panel" aria-label="Level Complete">
+          <h2 class="panel-title win-title">CALIBRATION COMPLETE</h2>
+          <p id="win-desc" class="failure-desc">Stage stabilized! Level 2 is now unlocked.</p>
+          <div class="menu-actions">
+            <button id="btn-next-level" class="btn btn-primary">NEXT LEVEL</button>
+            <button id="btn-win-restart" class="btn">RESTART LEVEL</button>
+            <button id="btn-win-menu" class="btn">MAIN MENU</button>
           </div>
         </section>
 
