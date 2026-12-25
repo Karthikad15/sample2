@@ -79,10 +79,15 @@ class Player {
     this.facing = 1;
     this.walkCycle = 0;
     this.idleTime = 0;
+    this.hitFlash = 0;
     this.sound = sound;
   }
 
-  update(dt, keys, platforms = []) {
+  update(dt, keys, platforms = [], conveyors = []) {
+    if (this.hitFlash > 0) {
+      this.hitFlash = Math.max(0, this.hitFlash - dt);
+    }
+
     const moveLeft = keys["ArrowLeft"] || keys["KeyA"];
     const moveRight = keys["ArrowRight"] || keys["KeyD"];
     const jumpPressed = keys["ArrowUp"] || keys["KeyW"] || keys["Space"];
@@ -116,6 +121,7 @@ class Player {
     this.vy += this.gravity * dt;
 
     // Integrate position
+    this.prevX = this.x;
     const prevY = this.y;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
@@ -146,6 +152,18 @@ class Player {
           break;
         }
       }
+      if (!this.isGrounded) {
+        for (const c of conveyors) {
+          const withinX = this.x + halfW > c.x && this.x - halfW < c.x + c.w;
+          const crossedTop = prevY <= c.y + 2 && this.y >= c.y;
+          if (withinX && crossedTop) {
+            this.y = c.y;
+            this.vy = 0;
+            this.isGrounded = true;
+            break;
+          }
+        }
+      }
     }
 
     if (this.y >= CONFIG.FLOOR_Y) {
@@ -166,6 +184,9 @@ class Player {
   render(ctx) {
     ctx.save();
     ctx.translate(this.x, this.y);
+    if (this.hitFlash > 0 && Math.floor(this.hitFlash * 30) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
 
     // Subtle ground shadow
     const shadowScale = Math.max(0.4, 1 - (CONFIG.FLOOR_Y - this.y) / 180);
@@ -267,6 +288,7 @@ class Game {
     this.lastTime = 0;
     this.elapsed = 0;
     this.fps = 0;
+    this.shakeTime = 0;
     this.isRunning = false;
 
     this.state = "MENU"; // "MENU" | "PLAYING"
@@ -512,8 +534,12 @@ class Game {
   update(dt) {
     this.elapsed += dt;
 
+    if (this.shakeTime > 0) {
+      this.shakeTime = Math.max(0, this.shakeTime - dt);
+    }
+
     if (this.state === "PLAYING") {
-      this.player.update(dt, this.keys, this.platforms);
+      this.player.update(dt, this.keys, this.platforms, this.conveyors);
 
       const resSpeed = 0.55;
       if (this.keys["KeyQ"] || this.keys["Minus"] || this.keys["BracketLeft"]) {
@@ -547,18 +573,22 @@ class Game {
     }
 
     if (this.state === "PLAYING") {
+      const halfW = this.player.w * 0.42;
+      const barrierHalfW = 6;
       for (const b of this.barriers) {
         const phase = this.getBarrierPhase(b);
         if (phase.state === "RED") {
-          const hitX = Math.abs(this.player.x - b.x) < this.player.w * 0.45;
+          const hitX = Math.abs(this.player.x - b.x) < halfW + barrierHalfW;
           const hitY = this.player.y > b.y1 && this.player.y - this.player.h < b.y2;
           if (hitX && hitY) {
-            this.sound.playClick(180, 0.14);
-            this.player.x = 140;
-            this.player.y = CONFIG.FLOOR_Y;
-            this.player.vx = 0;
-            this.player.vy = 0;
-            break;
+            const pushDir = (this.player.prevX ?? this.player.x) <= b.x ? -1 : 1;
+            this.player.x = b.x + pushDir * (halfW + barrierHalfW + 1);
+            this.player.vx = pushDir * 190;
+            this.player.vy = -150;
+            this.player.isGrounded = false;
+            this.player.hitFlash = 0.3;
+            this.shakeTime = 0.16;
+            this.sound.playClick(160, 0.12);
           }
         }
       }
@@ -577,6 +607,12 @@ class Game {
   }
 
   render(ctx) {
+    ctx.save();
+    if (this.shakeTime > 0) {
+      const mag = (this.shakeTime / 0.16) * 4;
+      ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+    }
+
     this.drawBackground(ctx);
     this.drawWallEquipment(ctx);
     this.drawCables(ctx);
@@ -590,6 +626,7 @@ class Game {
     }
     this.drawParticles(ctx);
     this.drawHUD(ctx);
+    ctx.restore();
   }
 
   drawBackground(ctx) {
@@ -997,18 +1034,22 @@ class Game {
   drawParticles(ctx) {
     ctx.save();
     if (this.state === "PLAYING") {
+      const halfW = this.player.w * 0.42;
+      const barrierHalfW = 6;
       for (const b of this.barriers) {
         const phase = this.getBarrierPhase(b);
         if (phase.state === "RED") {
-          const hitX = Math.abs(this.player.x - b.x) < this.player.w * 0.45;
+          const hitX = Math.abs(this.player.x - b.x) < halfW + barrierHalfW;
           const hitY = this.player.y > b.y1 && this.player.y - this.player.h < b.y2;
           if (hitX && hitY) {
-            this.sound.playClick(180, 0.14);
-            this.player.x = 140;
-            this.player.y = CONFIG.FLOOR_Y;
-            this.player.vx = 0;
-            this.player.vy = 0;
-            break;
+            const pushDir = (this.player.prevX ?? this.player.x) <= b.x ? -1 : 1;
+            this.player.x = b.x + pushDir * (halfW + barrierHalfW + 1);
+            this.player.vx = pushDir * 190;
+            this.player.vy = -150;
+            this.player.isGrounded = false;
+            this.player.hitFlash = 0.3;
+            this.shakeTime = 0.16;
+            this.sound.playClick(160, 0.12);
           }
         }
       }
