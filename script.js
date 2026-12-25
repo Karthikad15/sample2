@@ -82,7 +82,7 @@ class Player {
     this.sound = sound;
   }
 
-  update(dt, keys) {
+  update(dt, keys, platforms = []) {
     const moveLeft = keys["ArrowLeft"] || keys["KeyA"];
     const moveRight = keys["ArrowRight"] || keys["KeyD"];
     const jumpPressed = keys["ArrowUp"] || keys["KeyW"] || keys["Space"];
@@ -116,6 +116,7 @@ class Player {
     this.vy += this.gravity * dt;
 
     // Integrate position
+    const prevY = this.y;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
 
@@ -130,7 +131,23 @@ class Player {
       this.vx = 0;
     }
 
-    // Ground detection
+    // Platform & ground detection
+    this.isGrounded = false;
+    const halfW = this.w * 0.42;
+
+    if (this.vy >= 0) {
+      for (const p of platforms) {
+        const withinX = this.x + halfW > p.x && this.x - halfW < p.x + p.w;
+        const crossedTop = prevY <= p.y + 2 && this.y >= p.y;
+        if (withinX && crossedTop) {
+          this.y = p.y;
+          this.vy = 0;
+          this.isGrounded = true;
+          break;
+        }
+      }
+    }
+
     if (this.y >= CONFIG.FLOOR_Y) {
       this.y = CONFIG.FLOOR_Y;
       this.vy = 0;
@@ -259,6 +276,7 @@ class Game {
     this.player = new Player(140, CONFIG.FLOOR_Y, this.sound);
 
     this.chambers = this.createChambers();
+    this.platforms = this.createPlatforms();
     this.cables = this.createCables();
     this.particles = this.createParticles(36);
 
@@ -351,6 +369,16 @@ class Game {
     });
   }
 
+  createPlatforms() {
+    return [
+      { x: 90, y: 344, w: 170, h: 14, accent: CONFIG.ACCENT_CYAN },
+      { x: 700, y: 344, w: 170, h: 14, accent: CONFIG.ACCENT_CYAN },
+      { x: 295, y: 274, w: 140, h: 14, accent: CONFIG.ACCENT_AMBER },
+      { x: 525, y: 274, w: 140, h: 14, accent: CONFIG.ACCENT_AMBER },
+      { x: 390, y: 204, w: 180, h: 14, accent: CONFIG.ACCENT_AMBER },
+    ];
+  }
+
   createChambers() {
     return [
       { x: 190, y: 165, w: 84, h: 225, coils: 6, heat: 0.72, phase: 0.4, label: "AUX-01" },
@@ -413,7 +441,7 @@ class Game {
     this.elapsed += dt;
 
     if (this.state === "PLAYING") {
-      this.player.update(dt, this.keys);
+      this.player.update(dt, this.keys, this.platforms);
     }
 
     for (const p of this.particles) {
@@ -434,6 +462,7 @@ class Game {
     this.drawCables(ctx);
     this.drawFloor(ctx);
     this.drawChambers(ctx);
+    this.drawPlatforms(ctx);
     if (this.state === "PLAYING") {
       this.player.render(ctx);
     }
@@ -570,6 +599,50 @@ class Game {
       refl.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = refl;
       ctx.fillRect(ch.x - ch.w * 1.2, CONFIG.FLOOR_Y, ch.w * 2.4, 70);
+    }
+  }
+
+  drawPlatforms(ctx) {
+    for (const p of this.platforms) {
+      ctx.save();
+
+      // Support struts under walkway
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(p.x + 14, p.y + p.h);
+      ctx.lineTo(p.x + 24, p.y + p.h + 14);
+      ctx.moveTo(p.x + p.w - 14, p.y + p.h);
+      ctx.lineTo(p.x + p.w - 24, p.y + p.h + 14);
+      ctx.stroke();
+
+      // Metallic walkway body
+      const platGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+      platGrad.addColorStop(0, "#475569");
+      platGrad.addColorStop(0.35, "#334155");
+      platGrad.addColorStop(1, "#0f172a");
+      ctx.fillStyle = platGrad;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+
+      // Top non-slip grating / rim
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(p.x, p.y, p.w, 2);
+
+      // Subtle glowing edge indicator
+      ctx.fillStyle = p.accent;
+      ctx.fillRect(p.x + 6, p.y + 5, 10, 2);
+      ctx.fillRect(p.x + p.w - 16, p.y + 5, 10, 2);
+
+      // Rivets
+      ctx.fillStyle = "#94a3b8";
+      for (let rx = p.x + 26; rx < p.x + p.w - 20; rx += 28) {
+        ctx.fillRect(rx, p.y + 5, 2, 2);
+      }
+
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(p.x, p.y, p.w, p.h);
+      ctx.restore();
     }
   }
 
