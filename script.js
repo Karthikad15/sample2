@@ -368,6 +368,10 @@ class Game {
     window.addEventListener("keyup", (e) => {
       this.keys[e.code] = false;
     });
+
+    window.addEventListener("blur", () => {
+      this.keys = {};
+    });
   }
 
   initUI() {
@@ -541,21 +545,25 @@ class Game {
     slider.addEventListener("input", (e) => {
       this.setResistance(Number(e.target.value) / 100);
     });
+    slider.addEventListener("change", (e) => e.currentTarget.blur());
 
     if (sliderB) {
       sliderB.addEventListener("input", (e) => {
         this.setResistanceB(Number(e.target.value) / 100);
       });
+      sliderB.addEventListener("change", (e) => e.currentTarget.blur());
     }
 
-    document.getElementById("btn-res-down").addEventListener("click", () => {
+    document.getElementById("btn-res-down").addEventListener("click", (e) => {
       this.sound.playClick(440, 0.04);
       this.setResistance(this.resistance - 0.05);
+      e.currentTarget.blur();
     });
 
-    document.getElementById("btn-res-up").addEventListener("click", () => {
+    document.getElementById("btn-res-up").addEventListener("click", (e) => {
       this.sound.playClick(520, 0.04);
       this.setResistance(this.resistance + 0.05);
+      e.currentTarget.blur();
     });
 
     document.querySelectorAll(".level-card").forEach((card) => {

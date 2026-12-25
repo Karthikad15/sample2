@@ -392,6 +392,23 @@ body {
   animation: tutorialPulse 1.2s ease-in-out infinite;
 }
 
+@media (max-width: 640px) {
+  .rheostat-console {
+    width: 210px;
+    padding: 8px 10px;
+    bottom: 8px;
+    left: 8px;
+  }
+  .in-game-controls {
+    top: 8px;
+    right: 64px;
+  }
+  .menu-panel {
+    padding: 20px 18px;
+    gap: 16px;
+  }
+}
+
 @keyframes tutorialPulse {
   0%, 100% {
     transform: scale(1);
