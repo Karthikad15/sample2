@@ -279,6 +279,7 @@ class Game {
     this.chambers = this.createChambers();
     this.platforms = this.createPlatforms();
     this.conveyors = this.createConveyors();
+    this.barriers = this.createBarriers();
     this.cables = this.createCables();
     this.particles = this.createParticles(36);
 
@@ -415,6 +416,22 @@ class Game {
     return 145 * this.getCoilIntensity();
   }
 
+  createBarriers() {
+    return [
+      { x: 270, y1: 356, y2: 424, offset: 0.0 },
+      { x: 690, y1: 356, y2: 424, offset: 2.5 },
+      { x: 480, y1: 136, y2: 204, offset: 1.2 },
+    ];
+  }
+
+  getBarrierPhase(barrier) {
+    const cycle = 6.0;
+    const t = (this.elapsed + barrier.offset) % cycle;
+    if (t < 2.5) return { state: "CYAN", color: "#38bdf8", label: "SAFE", progress: t / 2.5 };
+    if (t < 4.0) return { state: "AMBER", color: "#ffa62b", label: "WARN", progress: (t - 2.5) / 1.5 };
+    return { state: "RED", color: "#ef4444", label: "LOCK", progress: (t - 4.0) / 2.0 };
+  }
+
   createConveyors() {
     return [
       { x: 70, y: 414, w: 180, h: 10, dir: 1, offset: 0 },
@@ -529,6 +546,24 @@ class Game {
       }
     }
 
+    if (this.state === "PLAYING") {
+      for (const b of this.barriers) {
+        const phase = this.getBarrierPhase(b);
+        if (phase.state === "RED") {
+          const hitX = Math.abs(this.player.x - b.x) < this.player.w * 0.45;
+          const hitY = this.player.y > b.y1 && this.player.y - this.player.h < b.y2;
+          if (hitX && hitY) {
+            this.sound.playClick(180, 0.14);
+            this.player.x = 140;
+            this.player.y = CONFIG.FLOOR_Y;
+            this.player.vx = 0;
+            this.player.vy = 0;
+            break;
+          }
+        }
+      }
+    }
+
     for (const p of this.particles) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -549,6 +584,7 @@ class Game {
     this.drawChambers(ctx);
     this.drawPlatforms(ctx);
     this.drawConveyors(ctx);
+    this.drawBarriers(ctx);
     if (this.state === "PLAYING") {
       this.player.render(ctx);
     }
@@ -685,6 +721,75 @@ class Game {
       refl.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = refl;
       ctx.fillRect(ch.x - ch.w * 1.2, CONFIG.FLOOR_Y, ch.w * 2.4, 70);
+    }
+  }
+
+  drawBarriers(ctx) {
+    for (const b of this.barriers) {
+      const phase = this.getBarrierPhase(b);
+      ctx.save();
+
+      // Emitter nodes
+      for (const ey of [b.y1, b.y2]) {
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = phase.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(b.x - 9, ey - 5, 18, 10, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = phase.color;
+        ctx.beginPath();
+        ctx.arc(b.x, ey, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Beam / signal between emitters
+      if (phase.state === "RED") {
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y1 + 5);
+        for (let y = b.y1 + 12; y < b.y2 - 5; y += 10) {
+          const jitter = Math.sin(this.elapsed * 35 + y) * 3.5;
+          ctx.lineTo(b.x + jitter, y);
+        }
+        ctx.lineTo(b.x, b.y2 - 5);
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#fecaca";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else if (phase.state === "AMBER") {
+        const blink = 0.4 + 0.6 * Math.abs(Math.sin(this.elapsed * 10));
+        ctx.strokeStyle = `rgba(255, 166, 43, ${blink.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y1 + 5);
+        ctx.lineTo(b.x, b.y2 - 5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y1 + 5);
+        ctx.lineTo(b.x, b.y2 - 5);
+        ctx.stroke();
+      }
+
+      // Status tag above top emitter
+      ctx.fillStyle = phase.color;
+      ctx.font = "700 9px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(phase.label, b.x, b.y1 - 10);
+
+      ctx.restore();
     }
   }
 
@@ -891,6 +996,24 @@ class Game {
 
   drawParticles(ctx) {
     ctx.save();
+    if (this.state === "PLAYING") {
+      for (const b of this.barriers) {
+        const phase = this.getBarrierPhase(b);
+        if (phase.state === "RED") {
+          const hitX = Math.abs(this.player.x - b.x) < this.player.w * 0.45;
+          const hitY = this.player.y > b.y1 && this.player.y - this.player.h < b.y2;
+          if (hitX && hitY) {
+            this.sound.playClick(180, 0.14);
+            this.player.x = 140;
+            this.player.y = CONFIG.FLOOR_Y;
+            this.player.vx = 0;
+            this.player.vy = 0;
+            break;
+          }
+        }
+      }
+    }
+
     for (const p of this.particles) {
       ctx.fillStyle = `rgba(255, 196, 112, ${p.alpha})`;
       ctx.beginPath();
