@@ -271,6 +271,7 @@ class Game {
 
     this.state = "MENU"; // "MENU" | "PLAYING"
     this.selectedLevel = 1;
+    this.resistance = 0.5; // 0.0 (max glow) -> 1.0 (min glow)
     this.sound = new SoundManager();
     this.keys = {};
     this.player = new Player(140, CONFIG.FLOOR_Y, this.sound);
@@ -303,6 +304,18 @@ class Game {
     const levelPanel = document.getElementById("level-select-panel");
     const instructionsPanel = document.getElementById("instructions-panel");
     const inGameControls = document.getElementById("in-game-controls");
+    const rheostatConsole = document.getElementById("rheostat-console");
+    const slider = document.getElementById("rheostat-slider");
+    const resValueEl = document.getElementById("rheostat-value");
+    const coilOutputEl = document.getElementById("coil-output");
+
+    this.syncRheostatUI = () => {
+      const pct = Math.round(this.resistance * 100);
+      const glowPct = Math.round(this.getCoilIntensity() * 100);
+      slider.value = pct;
+      resValueEl.textContent = `${pct} \u03A9`;
+      coilOutputEl.textContent = `COIL GLOW: ${glowPct}%`;
+    };
 
     const showPanel = (panel) => {
       [mainMenu, levelPanel, instructionsPanel].forEach((p) => p.classList.remove("active"));
@@ -321,6 +334,8 @@ class Game {
       this.state = "PLAYING";
       showPanel(null);
       inGameControls.classList.remove("hidden");
+      rheostatConsole.classList.remove("hidden");
+      this.syncRheostatUI();
     });
 
     document.getElementById("btn-levels").addEventListener("click", () => {
@@ -356,7 +371,22 @@ class Game {
       this.sound.playClick(380);
       this.state = "MENU";
       inGameControls.classList.add("hidden");
+      rheostatConsole.classList.add("hidden");
       showPanel(mainMenu);
+    });
+
+    slider.addEventListener("input", (e) => {
+      this.setResistance(Number(e.target.value) / 100);
+    });
+
+    document.getElementById("btn-res-down").addEventListener("click", () => {
+      this.sound.playClick(440, 0.04);
+      this.setResistance(this.resistance - 0.05);
+    });
+
+    document.getElementById("btn-res-up").addEventListener("click", () => {
+      this.sound.playClick(520, 0.04);
+      this.setResistance(this.resistance + 0.05);
     });
 
     document.querySelectorAll(".level-card").forEach((card) => {
@@ -367,6 +397,17 @@ class Game {
         this.selectedLevel = Number(card.dataset.level) || 1;
       });
     });
+  }
+
+  setResistance(value) {
+    this.resistance = Math.min(1, Math.max(0, value));
+    if (this.syncRheostatUI) {
+      this.syncRheostatUI();
+    }
+  }
+
+  getCoilIntensity() {
+    return Math.max(0.15, 1 - this.resistance * 0.85);
   }
 
   createPlatforms() {
@@ -442,6 +483,19 @@ class Game {
 
     if (this.state === "PLAYING") {
       this.player.update(dt, this.keys, this.platforms);
+
+      const resSpeed = 0.55;
+      if (this.keys["KeyQ"] || this.keys["Minus"] || this.keys["BracketLeft"]) {
+        this.setResistance(this.resistance - resSpeed * dt);
+      }
+      if (this.keys["KeyE"] || this.keys["Equal"] || this.keys["BracketRight"]) {
+        this.setResistance(this.resistance + resSpeed * dt);
+      }
+    }
+
+    const coilHeat = this.getCoilIntensity();
+    for (const ch of this.chambers) {
+      ch.heat = coilHeat;
     }
 
     for (const p of this.particles) {

@@ -293,3 +293,70 @@ body {
   padding: 6px 12px;
   font-size: 11px;
 }
+
+/* Rheostat Control Console */
+.rheostat-console {
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+  width: 260px;
+  padding: 10px 14px;
+  background: rgba(11, 15, 23, 0.84);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 166, 43, 0.35);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rheostat-console.hidden {
+  display: none;
+}
+
+.rheostat-header,
+.rheostat-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: monospace;
+  font-size: 11px;
+}
+
+.rheostat-label {
+  color: #94a3b8;
+  letter-spacing: 0.08em;
+}
+
+.rheostat-value {
+  color: #ffa62b;
+  font-weight: 700;
+}
+
+.rheostat-footer {
+  color: #64748b;
+  font-size: 10px;
+}
+
+.rheostat-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-step {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+#rheostat-slider {
+  flex: 1;
+  accent-color: #ffa62b;
+  cursor: pointer;
+}

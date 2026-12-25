@@ -91,6 +91,23 @@
           <button id="btn-menu-return" class="btn btn-small">MENU</button>
           <button id="btn-sound-ingame" class="btn btn-small">SOUND: <span id="sound-status-ingame">ON</span></button>
         </div>
+
+        <!-- Rheostat Control Console -->
+        <div id="rheostat-console" class="rheostat-console hidden" aria-label="Rheostat Control">
+          <div class="rheostat-header">
+            <span class="rheostat-label">RHEOSTAT RESISTANCE</span>
+            <span id="rheostat-value" class="rheostat-value">50 &Omega;</span>
+          </div>
+          <div class="rheostat-controls-row">
+            <button id="btn-res-down" class="btn btn-step" title="Decrease Resistance (Q)">-</button>
+            <input id="rheostat-slider" type="range" min="0" max="100" value="50" />
+            <button id="btn-res-up" class="btn btn-step" title="Increase Resistance (E)">+</button>
+          </div>
+          <div class="rheostat-footer">
+            <span>KEYS: [Q / E]</span>
+            <span id="coil-output">COIL GLOW: 58%</span>
+          </div>
+        </div>
       </div>
     </div>
   </main>
