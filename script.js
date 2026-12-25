@@ -1,14 +1,15 @@
 /**
- * Filament Rheostat — Core Canvas, Game Loop & Rendering System
+ * Filament Rheostat — Vacuum Tube Laboratory Environment & Rendering System
  */
 
 const CONFIG = {
   WIDTH: 960,
   HEIGHT: 540,
-  BG_COLOR: "#10141c",
-  GRID_COLOR: "rgba(148, 163, 184, 0.06)",
-  GRID_SIZE: 32,
+  FLOOR_Y: 424,
+  BG_TOP: "#090c12",
+  BG_BOTTOM: "#131924",
   ACCENT_AMBER: "#ffa62b",
+  ACCENT_CYAN: "#38bdf8",
   TEXT_PRIMARY: "#e2e8f0",
   TEXT_MUTED: "#64748b",
   MAX_DT: 0.05,
@@ -29,7 +30,74 @@ class Game {
     this.fps = 0;
     this.isRunning = false;
 
+    this.chambers = this.createChambers();
+    this.cables = this.createCables();
+    this.particles = this.createParticles(36);
+
     this.loop = this.loop.bind(this);
+  }
+
+  createChambers() {
+    return [
+      {
+        x: 190,
+        y: 165,
+        w: 84,
+        h: 225,
+        coils: 6,
+        heat: 0.72,
+        phase: 0.4,
+        label: "AUX-01",
+      },
+      {
+        x: 480,
+        y: 110,
+        w: 136,
+        h: 280,
+        coils: 8,
+        heat: 1.0,
+        phase: 0.0,
+        label: "MAIN RHEOSTAT",
+      },
+      {
+        x: 770,
+        y: 175,
+        w: 84,
+        h: 215,
+        coils: 6,
+        heat: 0.65,
+        phase: 1.8,
+        label: "AUX-02",
+      },
+    ];
+  }
+
+  createCables() {
+    return [
+      // Heavy floor-to-chamber power conduits
+      { x1: 70, y1: 445, cx1: 110, cy1: 445, cx2: 140, cy2: 405, x2: 165, y2: 405, width: 6, color: "#1e293b", pulse: true },
+      { x1: 215, y1: 405, cx1: 290, cy1: 405, cx2: 340, cy2: 438, x2: 430, y2: 412, width: 7, color: "#273449", pulse: true },
+      { x1: 530, y1: 412, cx1: 610, cy1: 435, cx2: 680, cy2: 405, x2: 745, y2: 405, width: 7, color: "#273449", pulse: true },
+      { x1: 795, y1: 405, cx1: 840, cy1: 405, cx2: 870, cy2: 445, x2: 910, y2: 445, width: 6, color: "#1e293b", pulse: false },
+      // Overhead / wall-mounted instrumentation wires
+      { x1: 190, y1: 148, cx1: 190, cy1: 68, cx2: 370, cy2: 52, x2: 480, y2: 92, width: 4, color: "#334155", pulse: true },
+      { x1: 480, y1: 92, cx1: 590, cy1: 52, cx2: 770, cy2: 68, x2: 770, y2: 158, width: 4, color: "#334155", pulse: true },
+    ];
+  }
+
+  createParticles(count) {
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      list.push({
+        x: Math.random() * CONFIG.WIDTH,
+        y: Math.random() * CONFIG.FLOOR_Y,
+        r: 0.8 + Math.random() * 1.6,
+        vy: -6 - Math.random() * 12,
+        vx: (Math.random() - 0.5) * 6,
+        alpha: 0.15 + Math.random() * 0.35,
+      });
+    }
+    return list;
   }
 
   start() {
@@ -58,60 +126,322 @@ class Game {
 
   update(dt) {
     this.elapsed += dt;
+
+    for (const p of this.particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.y < -10) {
+        p.y = CONFIG.FLOOR_Y - 4;
+        p.x = Math.random() * this.width;
+      }
+      if (p.x < 0) p.x = this.width;
+      if (p.x > this.width) p.x = 0;
+    }
   }
 
   render(ctx) {
-    this.clear(ctx);
-    this.drawGrid(ctx);
+    this.drawBackground(ctx);
+    this.drawWallEquipment(ctx);
+    this.drawCables(ctx);
+    this.drawFloor(ctx);
+    this.drawChambers(ctx);
+    this.drawParticles(ctx);
     this.drawHUD(ctx);
   }
 
-  clear(ctx) {
-    ctx.fillStyle = CONFIG.BG_COLOR;
-    ctx.fillRect(0, 0, this.width, this.height);
+  drawBackground(ctx) {
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.FLOOR_Y);
+    bgGrad.addColorStop(0, CONFIG.BG_TOP);
+    bgGrad.addColorStop(1, CONFIG.BG_BOTTOM);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, this.width, CONFIG.FLOOR_Y);
+
+    // Subtle vertical bulkhead panels
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
+    ctx.lineWidth = 1;
+    for (let x = 80; x < this.width; x += 120) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, CONFIG.FLOOR_Y);
+      ctx.stroke();
+    }
+
+    // Structural columns
+    const columns = [45, 315, 645, 915];
+    for (const cx of columns) {
+      const colGrad = ctx.createLinearGradient(cx - 14, 0, cx + 14, 0);
+      colGrad.addColorStop(0, "#0b0f17");
+      colGrad.addColorStop(0.5, "#1b2333");
+      colGrad.addColorStop(1, "#0b0f17");
+      ctx.fillStyle = colGrad;
+      ctx.fillRect(cx - 14, 0, 28, CONFIG.FLOOR_Y);
+    }
+
+    // Ambient warm glow behind the main chamber
+    const glow = ctx.createRadialGradient(480, 250, 20, 480, 250, 340);
+    glow.addColorStop(0, "rgba(255, 140, 26, 0.14)");
+    glow.addColorStop(0.5, "rgba(255, 140, 26, 0.04)");
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, this.width, CONFIG.FLOOR_Y);
   }
 
-  drawGrid(ctx) {
-    ctx.strokeStyle = CONFIG.GRID_COLOR;
-    ctx.lineWidth = 1;
+  drawWallEquipment(ctx) {
+    // Left wall oscilloscope / telemetry unit
+    this.drawTelemetryPanel(ctx, 100, 95, 110, 62, "#38bdf8");
+    // Right wall pressure & voltage monitor
+    this.drawTelemetryPanel(ctx, 750, 95, 110, 62, "#ffa62b");
+  }
+
+  drawTelemetryPanel(ctx, x, y, w, h, accent) {
+    ctx.save();
+    ctx.fillStyle = "#0e141f";
+    ctx.strokeStyle = "#293548";
+    ctx.lineWidth = 2;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+
+    // Screen area
+    ctx.fillStyle = "#070b12";
+    ctx.fillRect(x + 8, y + 8, w - 16, h - 22);
+
+    // Animated waveform
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-
-    for (let x = CONFIG.GRID_SIZE; x < this.width; x += CONFIG.GRID_SIZE) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, this.height);
+    for (let i = 0; i <= w - 20; i += 4) {
+      const px = x + 10 + i;
+      const py = y + 26 + Math.sin(i * 0.14 + this.elapsed * 3.5) * 8;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
     }
-
-    for (let y = CONFIG.GRID_SIZE; y < this.height; y += CONFIG.GRID_SIZE) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(this.width, y);
-    }
-
     ctx.stroke();
+
+    // Status LEDs
+    const ledOn = Math.sin(this.elapsed * 4) > 0;
+    ctx.fillStyle = ledOn ? accent : "#334155";
+    ctx.beginPath();
+    ctx.arc(x + 14, y + h - 7, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawCables(ctx) {
+    for (const c of this.cables) {
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = c.width;
+      ctx.beginPath();
+      ctx.moveTo(c.x1, c.y1);
+      ctx.bezierCurveTo(c.cx1, c.cy1, c.cx2, c.cy2, c.x2, c.y2);
+      ctx.stroke();
+
+      if (c.pulse) {
+        ctx.strokeStyle = "rgba(255, 166, 43, 0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([10, 26]);
+        ctx.lineDashOffset = -this.elapsed * 45;
+        ctx.beginPath();
+        ctx.moveTo(c.x1, c.y1);
+        ctx.bezierCurveTo(c.cx1, c.cy1, c.cx2, c.cy2, c.x2, c.y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  drawFloor(ctx) {
+    const floorGrad = ctx.createLinearGradient(0, CONFIG.FLOOR_Y, 0, this.height);
+    floorGrad.addColorStop(0, "#1c2432");
+    floorGrad.addColorStop(0.2, "#131924");
+    floorGrad.addColorStop(1, "#090c12");
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, CONFIG.FLOOR_Y, this.width, this.height - CONFIG.FLOOR_Y);
+
+    // Floor plate seams (perspective lines)
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+    ctx.lineWidth = 1;
+    for (let i = -4; i <= 4; i++) {
+      const topX = this.width / 2 + i * 110;
+      const botX = this.width / 2 + i * 165;
+      ctx.beginPath();
+      ctx.moveTo(topX, CONFIG.FLOOR_Y);
+      ctx.lineTo(botX, this.height);
+      ctx.stroke();
+    }
+
+    // Top metallic rim
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(0, CONFIG.FLOOR_Y, this.width, 3);
+
+    // Warm floor reflections under each chamber
+    for (const ch of this.chambers) {
+      const refl = ctx.createRadialGradient(
+        ch.x,
+        CONFIG.FLOOR_Y + 18,
+        4,
+        ch.x,
+        CONFIG.FLOOR_Y + 18,
+        ch.w * 1.15
+      );
+      refl.addColorStop(0, `rgba(255, 150, 40, ${0.22 * ch.heat})`);
+      refl.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = refl;
+      ctx.fillRect(ch.x - ch.w * 1.2, CONFIG.FLOOR_Y, ch.w * 2.4, 70);
+    }
+  }
+
+  drawChambers(ctx) {
+    for (const ch of this.chambers) {
+      this.drawVacuumChamber(ctx, ch);
+    }
+  }
+
+  drawVacuumChamber(ctx, ch) {
+    const left = ch.x - ch.w / 2;
+    const top = ch.y;
+    const bottom = ch.y + ch.h;
+    const flicker = 0.88 + 0.12 * Math.sin(this.elapsed * 5 + ch.phase);
+    const intensity = ch.heat * flicker;
+
+    ctx.save();
+
+    // Inner vacuum glow
+    const innerGlow = ctx.createRadialGradient(
+      ch.x,
+      ch.y + ch.h / 2,
+      8,
+      ch.x,
+      ch.y + ch.h / 2,
+      ch.w * 0.9
+    );
+    innerGlow.addColorStop(0, `rgba(255, 166, 43, ${0.28 * intensity})`);
+    innerGlow.addColorStop(1, "rgba(15, 23, 42, 0.2)");
+    ctx.fillStyle = innerGlow;
+    ctx.fillRect(left + 6, top + 16, ch.w - 12, ch.h - 32);
+
+    // Central electrode rod
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(ch.x, top + 18);
+    ctx.lineTo(ch.x, bottom - 18);
+    ctx.stroke();
+
+    // Glowing tungsten filament coils
+    this.drawTungstenCoils(ctx, ch, intensity);
+
+    // Glass cylinder body
+    const glassGrad = ctx.createLinearGradient(left, 0, left + ch.w, 0);
+    glassGrad.addColorStop(0, "rgba(148, 163, 184, 0.18)");
+    glassGrad.addColorStop(0.18, "rgba(226, 232, 240, 0.06)");
+    glassGrad.addColorStop(0.82, "rgba(226, 232, 240, 0.04)");
+    glassGrad.addColorStop(1, "rgba(148, 163, 184, 0.2)");
+    ctx.fillStyle = glassGrad;
+    ctx.fillRect(left, top + 14, ch.w, ch.h - 28);
+
+    // Glass specular highlight
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.fillRect(left + 8, top + 20, 5, ch.h - 40);
+
+    // Glass outline
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(left, top + 14, ch.w, ch.h - 28);
+
+    // Top & bottom metallic caps
+    this.drawChamberCap(ctx, left - 6, top, ch.w + 12, 18);
+    this.drawChamberCap(ctx, left - 8, bottom - 18, ch.w + 16, 26);
+
+    // Chamber label
+    ctx.fillStyle = CONFIG.TEXT_MUTED;
+    ctx.font = "600 10px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(ch.label, ch.x, bottom + 22);
+
+    ctx.restore();
+  }
+
+  drawTungstenCoils(ctx, ch, intensity) {
+    const startY = ch.y + 42;
+    const endY = ch.y + ch.h - 42;
+    const step = (endY - startY) / ch.coils;
+    const coilRadius = ch.w * 0.26;
+
+    ctx.save();
+    ctx.shadowColor = `rgba(255, 136, 0, ${0.9 * intensity})`;
+    ctx.shadowBlur = 18 * intensity;
+    ctx.strokeStyle = `rgba(255, 196, 92, ${0.95 * intensity})`;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = "round";
+
+    ctx.beginPath();
+    for (let i = 0; i < ch.coils; i++) {
+      const y0 = startY + i * step;
+      const yMid = y0 + step * 0.5;
+      const y1 = y0 + step;
+      ctx.moveTo(ch.x - coilRadius, y0);
+      ctx.bezierCurveTo(
+        ch.x + coilRadius,
+        y0 + step * 0.2,
+        ch.x + coilRadius,
+        yMid + step * 0.2,
+        ch.x - coilRadius,
+        y1
+      );
+    }
+    ctx.stroke();
+
+    // Hot white-amber inner core
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = `rgba(255, 240, 200, ${0.85 * intensity})`;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawChamberCap(ctx, x, y, w, h) {
+    const capGrad = ctx.createLinearGradient(x, 0, x + w, 0);
+    capGrad.addColorStop(0, "#1e293b");
+    capGrad.addColorStop(0.35, "#475569");
+    capGrad.addColorStop(0.7, "#334155");
+    capGrad.addColorStop(1, "#0f172a");
+    ctx.fillStyle = capGrad;
+    ctx.fillRect(x, y, w, h);
+
+    ctx.strokeStyle = "#64748b";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  drawParticles(ctx) {
+    ctx.save();
+    for (const p of this.particles) {
+      ctx.fillStyle = `rgba(255, 196, 112, ${p.alpha})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   drawHUD(ctx) {
-    const pulse = 0.65 + 0.35 * Math.sin(this.elapsed * 2.5);
-
     ctx.save();
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-
-    // Title
-    ctx.fillStyle = CONFIG.TEXT_PRIMARY;
-    ctx.font = "600 32px system-ui, -apple-system, sans-serif";
-    ctx.fillText("FILAMENT RHEOSTAT", this.width / 2, this.height / 2 - 16);
-
-    // Subtle status indicator
-    ctx.fillStyle = `rgba(255, 166, 43, ${pulse.toFixed(2)})`;
-    ctx.font = "500 14px monospace";
-    ctx.fillText("SYSTEM INITIALIZED — READY", this.width / 2, this.height / 2 + 22);
-
-    // FPS readout in top-right corner
-    ctx.textAlign = "right";
+    ctx.textAlign = "left";
     ctx.textBaseline = "top";
+    ctx.fillStyle = CONFIG.TEXT_PRIMARY;
+    ctx.font = "600 14px system-ui, -apple-system, sans-serif";
+    ctx.fillText("FILAMENT RHEOSTAT", 18, 14);
+
+    ctx.fillStyle = CONFIG.ACCENT_AMBER;
+    ctx.font = "11px monospace";
+    ctx.fillText("VACUUM LAB // SECTOR 04", 18, 34);
+
+    ctx.textAlign = "right";
     ctx.fillStyle = CONFIG.TEXT_MUTED;
     ctx.font = "12px monospace";
-    ctx.fillText(`${this.fps} FPS`, this.width - 14, 12);
+    ctx.fillText(`${this.fps} FPS`, this.width - 16, 14);
     ctx.restore();
   }
 }
