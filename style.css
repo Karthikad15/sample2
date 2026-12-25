@@ -360,3 +360,20 @@ body {
   accent-color: #ffa62b;
   cursor: pointer;
 }
+
+.rheostat-console.tutorial-highlight {
+  border-color: #38bdf8;
+  box-shadow:
+    0 0 22px rgba(56, 189, 248, 0.55),
+    inset 0 0 12px rgba(56, 189, 248, 0.15);
+  animation: tutorialPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes tutorialPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+}

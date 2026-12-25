@@ -294,6 +294,7 @@ class Game {
     this.state = "MENU"; // "MENU" | "PLAYING" | "LEVEL_COMPLETE"
     this.selectedLevel = 1;
     this.resistance = 0.5; // 0.0 (max glow) -> 1.0 (min glow)
+    this.tutorialStep = 0;
     this.sound = new SoundManager();
     this.keys = {};
     this.player = new Player(100, CONFIG.FLOOR_Y, this.sound);
@@ -427,7 +428,11 @@ class Game {
   }
 
   setResistance(value) {
+    const prev = this.resistance;
     this.resistance = Math.min(1, Math.max(0, value));
+    if (this.tutorialStep === 2 && Math.abs(this.resistance - prev) > 0.001) {
+      this.tutorialStep = 3;
+    }
     if (this.syncRheostatUI) {
       this.syncRheostatUI();
     }
@@ -468,6 +473,7 @@ class Game {
 
   loadLevel(levelNum) {
     this.selectedLevel = levelNum;
+    this.tutorialStep = levelNum === 1 ? 0 : -1;
     this.player.x = 100;
     this.player.y = CONFIG.FLOOR_Y;
     this.player.vx = 0;
@@ -581,6 +587,19 @@ class Game {
       if (this.keys["KeyE"] || this.keys["Equal"] || this.keys["BracketRight"]) {
         this.setResistance(this.resistance + resSpeed * dt);
       }
+
+      // Advance step-by-step tutorial in Level 1
+      if (this.selectedLevel === 1) {
+        if (this.tutorialStep === 0 && Math.abs(this.player.vx) > 20) {
+          this.tutorialStep = 1;
+        } else if (this.tutorialStep === 1 && !this.player.isGrounded) {
+          this.tutorialStep = 2;
+        }
+        const rheostatEl = document.getElementById("rheostat-console");
+        if (rheostatEl) {
+          rheostatEl.classList.toggle("tutorial-highlight", this.tutorialStep === 2);
+        }
+      }
     }
 
     const coilHeat = this.getCoilIntensity();
@@ -668,6 +687,7 @@ class Game {
       this.drawGoal(ctx);
       if (this.selectedLevel === 1) {
         this.drawLevel1Guides(ctx);
+        this.drawTutorialBanner(ctx);
       }
       this.player.render(ctx);
     }
@@ -834,6 +854,38 @@ class Game {
     ctx.font = "700 9px monospace";
     ctx.textAlign = "center";
     ctx.fillText("EXIT", gx, gy - 48);
+    ctx.restore();
+  }
+
+  drawTutorialBanner(ctx) {
+    const messages = [
+      "STEP 1/4: MOVE LEFT & RIGHT USING [A / D] OR [ARROW KEYS]",
+      "STEP 2/4: PRESS [SPACE] OR [W] TO JUMP ONTO PLATFORMS",
+      "STEP 3/4: ADJUST RHEOSTAT WITH [Q / E] OR THE HIGHLIGHTED SLIDER",
+      "STEP 4/4: CROSS THE GATE ON CYAN & REACH THE EXIT TERMINAL",
+    ];
+    const msg = messages[this.tutorialStep];
+    if (!msg) return;
+
+    ctx.save();
+    const bw = 510;
+    const bh = 28;
+    const bx = (this.width - bw) / 2;
+    const by = 46;
+
+    ctx.fillStyle = "rgba(11, 15, 23, 0.82)";
+    ctx.strokeStyle = this.tutorialStep === 2 ? CONFIG.ACCENT_CYAN : CONFIG.ACCENT_AMBER;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = CONFIG.TEXT_PRIMARY;
+    ctx.font = "600 11px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(msg, this.width / 2, by + bh / 2);
     ctx.restore();
   }
 
