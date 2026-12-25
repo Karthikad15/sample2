@@ -548,7 +548,7 @@ class Game {
         { x: 520, y1: 356, y2: 424, offset: 0.0 },
       ];
       this.hazards = [
-        { x: 455, y: CONFIG.FLOOR_Y, w: 32, h: 34 },
+        { x: 455, y: CONFIG.FLOOR_Y, w: 32, h: 34, offset: 0, alwaysHot: true },
       ];
       this.goal = { x: 710, y: 294 };
     } else {
@@ -556,8 +556,9 @@ class Game {
       this.conveyors = this.createConveyors();
       this.barriers = this.createBarriers();
       this.hazards = [
-        { x: 380, y: CONFIG.FLOOR_Y, w: 36, h: 38 },
-        { x: 580, y: CONFIG.FLOOR_Y, w: 36, h: 38 },
+        { x: 380, y: CONFIG.FLOOR_Y, w: 36, h: 38, offset: 0.0, alwaysHot: false },
+        { x: 580, y: CONFIG.FLOOR_Y, w: 36, h: 38, offset: 2.5, alwaysHot: false },
+        { x: 785, y: 344, w: 32, h: 32, offset: 1.2, alwaysHot: false },
       ];
       this.goal = { x: 480, y: 204 };
     }
@@ -709,16 +710,19 @@ class Game {
         }
       }
 
-      // Check overheating glass anode hazards
+      // Check overheating glass anode hazards (only active when HOT)
       for (const h of this.hazards) {
-        const hitX = Math.abs(this.player.x - h.x) < halfW + h.w * 0.42;
-        const hitY = this.player.y > h.y - h.h && this.player.y - this.player.h < h.y;
-        if (hitX && hitY) {
-          this.state = "FAILED";
-          this.shakeTime = 0.24;
-          this.sound.playClick(120, 0.22);
-          if (this.showFailurePanel) this.showFailurePanel();
-          return;
+        const hState = this.getHazardState(h);
+        if (hState.active) {
+          const hitX = Math.abs(this.player.x - h.x) < halfW + h.w * 0.4;
+          const hitY = this.player.y > h.y - h.h && this.player.y - this.player.h < h.y;
+          if (hitX && hitY) {
+            this.state = "FAILED";
+            this.shakeTime = 0.24;
+            this.sound.playClick(120, 0.22);
+            if (this.showFailurePanel) this.showFailurePanel();
+            return;
+          }
         }
       }
 
@@ -978,45 +982,63 @@ class Game {
     ctx.restore();
   }
 
+  getHazardState(h) {
+    if (h.alwaysHot) return { phase: "HOT", active: true, color: "#ef4444", label: "HOT" };
+    const t = (this.elapsed + (h.offset || 0)) % 5.0;
+    if (t < 2.0) return { phase: "COOL", active: false, color: "#64748b", label: "COOL" };
+    if (t < 3.2) return { phase: "WARN", active: false, color: "#ffa62b", label: "SURGE" };
+    return { phase: "HOT", active: true, color: "#ef4444", label: "HOT" };
+  }
+
   drawHazards(ctx) {
     const pulse = 0.65 + 0.35 * Math.sin(this.elapsed * 7);
     for (const h of this.hazards) {
+      const hState = this.getHazardState(h);
       ctx.save();
       const left = h.x - h.w / 2;
       const top = h.y - h.h;
 
-      // Ambient heat glow
-      const heatGlow = ctx.createRadialGradient(h.x, h.y - h.h * 0.5, 4, h.x, h.y - h.h * 0.5, h.w * 1.1);
-      heatGlow.addColorStop(0, `rgba(239, 68, 68, ${(0.35 * pulse).toFixed(2)})`);
-      heatGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = heatGlow;
-      ctx.fillRect(left - 16, top - 16, h.w + 32, h.h + 20);
+      if (hState.phase === "HOT") {
+        const heatGlow = ctx.createRadialGradient(h.x, h.y - h.h * 0.5, 4, h.x, h.y - h.h * 0.5, h.w * 1.15);
+        heatGlow.addColorStop(0, `rgba(239, 68, 68, ${(0.38 * pulse).toFixed(2)})`);
+        heatGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = heatGlow;
+        ctx.fillRect(left - 18, top - 18, h.w + 36, h.h + 22);
 
-      // Overheating glass anode dome
-      ctx.shadowColor = "#ef4444";
-      ctx.shadowBlur = 14 * pulse;
-      const domeGrad = ctx.createLinearGradient(0, top, 0, h.y);
-      domeGrad.addColorStop(0, "#fca5a5");
-      domeGrad.addColorStop(0.45, "#ef4444");
-      domeGrad.addColorStop(1, "#991b1b");
-      ctx.fillStyle = domeGrad;
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 14 * pulse;
+        const domeGrad = ctx.createLinearGradient(0, top, 0, h.y);
+        domeGrad.addColorStop(0, "#fca5a5");
+        domeGrad.addColorStop(0.45, "#ef4444");
+        domeGrad.addColorStop(1, "#991b1b");
+        ctx.fillStyle = domeGrad;
+      } else if (hState.phase === "WARN") {
+        const blink = 0.4 + 0.6 * Math.abs(Math.sin(this.elapsed * 14));
+        ctx.strokeStyle = `rgba(255, 166, 43, ${blink.toFixed(2)})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(left - 6, top - 6, h.w + 12, h.h + 6);
+        ctx.setLineDash([]);
+        ctx.fillStyle = `rgba(255, 166, 43, ${(0.45 + 0.35 * blink).toFixed(2)})`;
+      } else {
+        ctx.fillStyle = "#334155";
+      }
+
       ctx.beginPath();
       ctx.roundRect(left + 4, top, h.w - 8, h.h - 6, [12, 12, 2, 2]);
       ctx.fill();
 
-      // Hazard base
       ctx.shadowBlur = 0;
       ctx.fillStyle = "#1e293b";
-      ctx.strokeStyle = "#ef4444";
+      ctx.strokeStyle = hState.color;
       ctx.lineWidth = 1.2;
       ctx.fillRect(left, h.y - 8, h.w, 8);
       ctx.strokeRect(left, h.y - 8, h.w, 8);
 
-      // Warning label
-      ctx.fillStyle = `rgba(252, 165, 165, ${pulse.toFixed(2)})`;
+      ctx.fillStyle = hState.color;
       ctx.font = "700 9px monospace";
       ctx.textAlign = "center";
-      ctx.fillText("HOT", h.x, top - 8);
+      ctx.fillText(hState.label, h.x, top - 8);
       ctx.restore();
     }
   }
@@ -1324,16 +1346,19 @@ class Game {
         }
       }
 
-      // Check overheating glass anode hazards
+      // Check overheating glass anode hazards (only active when HOT)
       for (const h of this.hazards) {
-        const hitX = Math.abs(this.player.x - h.x) < halfW + h.w * 0.42;
-        const hitY = this.player.y > h.y - h.h && this.player.y - this.player.h < h.y;
-        if (hitX && hitY) {
-          this.state = "FAILED";
-          this.shakeTime = 0.24;
-          this.sound.playClick(120, 0.22);
-          if (this.showFailurePanel) this.showFailurePanel();
-          return;
+        const hState = this.getHazardState(h);
+        if (hState.active) {
+          const hitX = Math.abs(this.player.x - h.x) < halfW + h.w * 0.4;
+          const hitY = this.player.y > h.y - h.h && this.player.y - this.player.h < h.y;
+          if (hitX && hitY) {
+            this.state = "FAILED";
+            this.shakeTime = 0.24;
+            this.sound.playClick(120, 0.22);
+            if (this.showFailurePanel) this.showFailurePanel();
+            return;
+          }
         }
       }
 
