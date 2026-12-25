@@ -502,14 +502,15 @@ class Game {
   createBarriers() {
     return [
       { x: 270, y1: 356, y2: 424, offset: 0.0 },
-      { x: 690, y1: 356, y2: 424, offset: 2.5 },
-      { x: 480, y1: 136, y2: 204, offset: 1.2 },
+      { x: 690, y1: 356, y2: 424, offset: 0.0 },
+      { x: 480, y1: 136, y2: 204, offset: 3.0 },
     ];
   }
 
   getBarrierPhase(barrier) {
     const cycle = 6.0;
-    const t = (this.elapsed + barrier.offset) % cycle;
+    const speedMult = this.resistance < 0.25 ? 1.4 : this.resistance > 0.75 ? 0.8 : 1.0;
+    const t = (this.elapsed * speedMult + barrier.offset) % cycle;
     if (t < 2.5) return { state: "CYAN", color: "#38bdf8", label: "SAFE", progress: t / 2.5 };
     if (t < 4.0) return { state: "AMBER", color: "#ffa62b", label: "WARN", progress: (t - 2.5) / 1.5 };
     return { state: "RED", color: "#ef4444", label: "LOCK", progress: (t - 4.0) / 2.0 };
@@ -1079,11 +1080,21 @@ class Game {
         ctx.stroke();
       }
 
-      // Status tag above top emitter
+      // Status tag & pre-change countdown bar above top emitter
+      const aboutToChange = phase.progress > 0.75;
+      const tagAlpha = aboutToChange ? 0.45 + 0.55 * Math.abs(Math.sin(this.elapsed * 16)) : 1;
+      ctx.globalAlpha = tagAlpha;
       ctx.fillStyle = phase.color;
       ctx.font = "700 9px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(phase.label, b.x, b.y1 - 10);
+      ctx.fillText(phase.label, b.x, b.y1 - 14);
+      ctx.globalAlpha = 1;
+
+      // Countdown progress bar
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(b.x - 12, b.y1 - 10, 24, 3);
+      ctx.fillStyle = phase.color;
+      ctx.fillRect(b.x - 12, b.y1 - 10, 24 * (1 - phase.progress), 3);
 
       ctx.restore();
     }
