@@ -1,5 +1,5 @@
 /**
- * Filament Rheostat — Vacuum Tube Laboratory Environment & Rendering System
+ * Filament Rheostat — Vacuum Tube Laboratory Environment & Main Menu
  */
 
 const CONFIG = {
@@ -14,6 +14,51 @@ const CONFIG = {
   TEXT_MUTED: "#64748b",
   MAX_DT: 0.05,
 };
+
+class SoundManager {
+  constructor() {
+    this.enabled = true;
+    this.ctx = null;
+  }
+
+  ensureContext() {
+    if (!this.enabled) return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  toggle() {
+    this.enabled = !this.enabled;
+    return this.enabled;
+  }
+
+  playClick(freq = 520, duration = 0.06) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.6, ctx.currentTime + duration);
+
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + duration);
+  }
+}
 
 class Game {
   constructor(canvas) {
@@ -30,56 +75,103 @@ class Game {
     this.fps = 0;
     this.isRunning = false;
 
+    this.state = "MENU"; // "MENU" | "PLAYING"
+    this.selectedLevel = 1;
+    this.sound = new SoundManager();
+
     this.chambers = this.createChambers();
     this.cables = this.createCables();
     this.particles = this.createParticles(36);
 
+    this.initUI();
     this.loop = this.loop.bind(this);
+  }
+
+  initUI() {
+    const mainMenu = document.getElementById("main-menu");
+    const levelPanel = document.getElementById("level-select-panel");
+    const instructionsPanel = document.getElementById("instructions-panel");
+    const inGameControls = document.getElementById("in-game-controls");
+
+    const showPanel = (panel) => {
+      [mainMenu, levelPanel, instructionsPanel].forEach((p) => p.classList.remove("active"));
+      if (panel) panel.classList.add("active");
+    };
+
+    const updateSoundLabels = () => {
+      const text = this.sound.enabled ? "ON" : "OFF";
+      document.getElementById("sound-status").textContent = text;
+      document.getElementById("sound-status-ingame").textContent = text;
+      document.getElementById("btn-sound").setAttribute("aria-pressed", String(this.sound.enabled));
+    };
+
+    document.getElementById("btn-play").addEventListener("click", () => {
+      this.sound.playClick(640, 0.09);
+      this.state = "PLAYING";
+      showPanel(null);
+      inGameControls.classList.remove("hidden");
+    });
+
+    document.getElementById("btn-levels").addEventListener("click", () => {
+      this.sound.playClick(480);
+      showPanel(levelPanel);
+    });
+
+    document.getElementById("btn-instructions").addEventListener("click", () => {
+      this.sound.playClick(480);
+      showPanel(instructionsPanel);
+    });
+
+    document.getElementById("btn-levels-back").addEventListener("click", () => {
+      this.sound.playClick(380);
+      showPanel(mainMenu);
+    });
+
+    document.getElementById("btn-instructions-back").addEventListener("click", () => {
+      this.sound.playClick(380);
+      showPanel(mainMenu);
+    });
+
+    const handleSoundToggle = () => {
+      this.sound.toggle();
+      updateSoundLabels();
+      if (this.sound.enabled) this.sound.playClick(580);
+    };
+
+    document.getElementById("btn-sound").addEventListener("click", handleSoundToggle);
+    document.getElementById("btn-sound-ingame").addEventListener("click", handleSoundToggle);
+
+    document.getElementById("btn-menu-return").addEventListener("click", () => {
+      this.sound.playClick(380);
+      this.state = "MENU";
+      inGameControls.classList.add("hidden");
+      showPanel(mainMenu);
+    });
+
+    document.querySelectorAll(".level-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        this.sound.playClick(540);
+        document.querySelectorAll(".level-card").forEach((c) => c.classList.remove("selected"));
+        card.classList.add("selected");
+        this.selectedLevel = Number(card.dataset.level) || 1;
+      });
+    });
   }
 
   createChambers() {
     return [
-      {
-        x: 190,
-        y: 165,
-        w: 84,
-        h: 225,
-        coils: 6,
-        heat: 0.72,
-        phase: 0.4,
-        label: "AUX-01",
-      },
-      {
-        x: 480,
-        y: 110,
-        w: 136,
-        h: 280,
-        coils: 8,
-        heat: 1.0,
-        phase: 0.0,
-        label: "MAIN RHEOSTAT",
-      },
-      {
-        x: 770,
-        y: 175,
-        w: 84,
-        h: 215,
-        coils: 6,
-        heat: 0.65,
-        phase: 1.8,
-        label: "AUX-02",
-      },
+      { x: 190, y: 165, w: 84, h: 225, coils: 6, heat: 0.72, phase: 0.4, label: "AUX-01" },
+      { x: 480, y: 110, w: 136, h: 280, coils: 8, heat: 1.0, phase: 0.0, label: "MAIN RHEOSTAT" },
+      { x: 770, y: 175, w: 84, h: 215, coils: 6, heat: 0.65, phase: 1.8, label: "AUX-02" },
     ];
   }
 
   createCables() {
     return [
-      // Heavy floor-to-chamber power conduits
       { x1: 70, y1: 445, cx1: 110, cy1: 445, cx2: 140, cy2: 405, x2: 165, y2: 405, width: 6, color: "#1e293b", pulse: true },
       { x1: 215, y1: 405, cx1: 290, cy1: 405, cx2: 340, cy2: 438, x2: 430, y2: 412, width: 7, color: "#273449", pulse: true },
       { x1: 530, y1: 412, cx1: 610, cy1: 435, cx2: 680, cy2: 405, x2: 745, y2: 405, width: 7, color: "#273449", pulse: true },
       { x1: 795, y1: 405, cx1: 840, cy1: 405, cx2: 870, cy2: 445, x2: 910, y2: 445, width: 6, color: "#1e293b", pulse: false },
-      // Overhead / wall-mounted instrumentation wires
       { x1: 190, y1: 148, cx1: 190, cy1: 68, cx2: 370, cy2: 52, x2: 480, y2: 92, width: 4, color: "#334155", pulse: true },
       { x1: 480, y1: 92, cx1: 590, cy1: 52, cx2: 770, cy2: 68, x2: 770, y2: 158, width: 4, color: "#334155", pulse: true },
     ];
@@ -156,7 +248,6 @@ class Game {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, this.width, CONFIG.FLOOR_Y);
 
-    // Subtle vertical bulkhead panels
     ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
     ctx.lineWidth = 1;
     for (let x = 80; x < this.width; x += 120) {
@@ -166,7 +257,6 @@ class Game {
       ctx.stroke();
     }
 
-    // Structural columns
     const columns = [45, 315, 645, 915];
     for (const cx of columns) {
       const colGrad = ctx.createLinearGradient(cx - 14, 0, cx + 14, 0);
@@ -177,7 +267,6 @@ class Game {
       ctx.fillRect(cx - 14, 0, 28, CONFIG.FLOOR_Y);
     }
 
-    // Ambient warm glow behind the main chamber
     const glow = ctx.createRadialGradient(480, 250, 20, 480, 250, 340);
     glow.addColorStop(0, "rgba(255, 140, 26, 0.14)");
     glow.addColorStop(0.5, "rgba(255, 140, 26, 0.04)");
@@ -187,9 +276,7 @@ class Game {
   }
 
   drawWallEquipment(ctx) {
-    // Left wall oscilloscope / telemetry unit
     this.drawTelemetryPanel(ctx, 100, 95, 110, 62, "#38bdf8");
-    // Right wall pressure & voltage monitor
     this.drawTelemetryPanel(ctx, 750, 95, 110, 62, "#ffa62b");
   }
 
@@ -201,11 +288,9 @@ class Game {
     ctx.fillRect(x, y, w, h);
     ctx.strokeRect(x, y, w, h);
 
-    // Screen area
     ctx.fillStyle = "#070b12";
     ctx.fillRect(x + 8, y + 8, w - 16, h - 22);
 
-    // Animated waveform
     ctx.strokeStyle = accent;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -217,7 +302,6 @@ class Game {
     }
     ctx.stroke();
 
-    // Status LEDs
     const ledOn = Math.sin(this.elapsed * 4) > 0;
     ctx.fillStyle = ledOn ? accent : "#334155";
     ctx.beginPath();
@@ -259,7 +343,6 @@ class Game {
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, CONFIG.FLOOR_Y, this.width, this.height - CONFIG.FLOOR_Y);
 
-    // Floor plate seams (perspective lines)
     ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
     ctx.lineWidth = 1;
     for (let i = -4; i <= 4; i++) {
@@ -271,11 +354,9 @@ class Game {
       ctx.stroke();
     }
 
-    // Top metallic rim
     ctx.fillStyle = "#334155";
     ctx.fillRect(0, CONFIG.FLOOR_Y, this.width, 3);
 
-    // Warm floor reflections under each chamber
     for (const ch of this.chambers) {
       const refl = ctx.createRadialGradient(
         ch.x,
@@ -307,7 +388,6 @@ class Game {
 
     ctx.save();
 
-    // Inner vacuum glow
     const innerGlow = ctx.createRadialGradient(
       ch.x,
       ch.y + ch.h / 2,
@@ -321,7 +401,6 @@ class Game {
     ctx.fillStyle = innerGlow;
     ctx.fillRect(left + 6, top + 16, ch.w - 12, ch.h - 32);
 
-    // Central electrode rod
     ctx.strokeStyle = "#475569";
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -329,10 +408,8 @@ class Game {
     ctx.lineTo(ch.x, bottom - 18);
     ctx.stroke();
 
-    // Glowing tungsten filament coils
     this.drawTungstenCoils(ctx, ch, intensity);
 
-    // Glass cylinder body
     const glassGrad = ctx.createLinearGradient(left, 0, left + ch.w, 0);
     glassGrad.addColorStop(0, "rgba(148, 163, 184, 0.18)");
     glassGrad.addColorStop(0.18, "rgba(226, 232, 240, 0.06)");
@@ -341,20 +418,16 @@ class Game {
     ctx.fillStyle = glassGrad;
     ctx.fillRect(left, top + 14, ch.w, ch.h - 28);
 
-    // Glass specular highlight
     ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
     ctx.fillRect(left + 8, top + 20, 5, ch.h - 40);
 
-    // Glass outline
     ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(left, top + 14, ch.w, ch.h - 28);
 
-    // Top & bottom metallic caps
     this.drawChamberCap(ctx, left - 6, top, ch.w + 12, 18);
     this.drawChamberCap(ctx, left - 8, bottom - 18, ch.w + 16, 26);
 
-    // Chamber label
     ctx.fillStyle = CONFIG.TEXT_MUTED;
     ctx.font = "600 10px monospace";
     ctx.textAlign = "center";
@@ -393,7 +466,6 @@ class Game {
     }
     ctx.stroke();
 
-    // Hot white-amber inner core
     ctx.shadowBlur = 0;
     ctx.strokeStyle = `rgba(255, 240, 200, ${0.85 * intensity})`;
     ctx.lineWidth = 1.2;
@@ -428,17 +500,20 @@ class Game {
 
   drawHUD(ctx) {
     ctx.save();
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillStyle = CONFIG.TEXT_PRIMARY;
-    ctx.font = "600 14px system-ui, -apple-system, sans-serif";
-    ctx.fillText("FILAMENT RHEOSTAT", 18, 14);
+    if (this.state === "PLAYING") {
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = CONFIG.TEXT_PRIMARY;
+      ctx.font = "600 14px system-ui, -apple-system, sans-serif";
+      ctx.fillText("FILAMENT RHEOSTAT", 18, 14);
 
-    ctx.fillStyle = CONFIG.ACCENT_AMBER;
-    ctx.font = "11px monospace";
-    ctx.fillText("VACUUM LAB // SECTOR 04", 18, 34);
+      ctx.fillStyle = CONFIG.ACCENT_AMBER;
+      ctx.font = "11px monospace";
+      ctx.fillText(`LEVEL 0${this.selectedLevel} // ACTIVE`, 18, 34);
+    }
 
     ctx.textAlign = "right";
+    ctx.textBaseline = "top";
     ctx.fillStyle = CONFIG.TEXT_MUTED;
     ctx.font = "12px monospace";
     ctx.fillText(`${this.fps} FPS`, this.width - 16, 14);
