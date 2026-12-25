@@ -293,7 +293,8 @@ class Game {
 
     this.state = "MENU"; // "MENU" | "PLAYING" | "LEVEL_COMPLETE"
     this.selectedLevel = 1;
-    this.resistance = 0.5; // 0.0 (max glow) -> 1.0 (min glow)
+    this.resistance = 0.5; // Node A: 0.0 (max glow) -> 1.0 (min glow)
+    this.resistanceB = 0.5; // Node B (Level 2+)
     this.tutorialStep = 0;
     this.sound = new SoundManager();
     this.keys = {};
@@ -336,6 +337,9 @@ class Game {
     const rheostatConsole = document.getElementById("rheostat-console");
     const slider = document.getElementById("rheostat-slider");
     const resValueEl = document.getElementById("rheostat-value");
+    const sliderB = document.getElementById("rheostat-slider-b");
+    const resValueBEl = document.getElementById("rheostat-value-b");
+    const rheostatBRow = document.getElementById("rheostat-b-row");
     const coilOutputEl = document.getElementById("coil-output");
 
     this.syncRheostatUI = () => {
@@ -344,6 +348,15 @@ class Game {
       slider.value = pct;
       resValueEl.textContent = `${pct} \u03A9`;
       coilOutputEl.textContent = `COIL GLOW: ${glowPct}%`;
+
+      if (rheostatBRow) {
+        rheostatBRow.classList.toggle("hidden", this.selectedLevel < 2);
+      }
+      if (sliderB && resValueBEl) {
+        const pctB = Math.round(this.resistanceB * 100);
+        sliderB.value = pctB;
+        resValueBEl.textContent = `${pctB} \u03A9`;
+      }
     };
 
     this.showFailurePanel = () => {
@@ -433,6 +446,12 @@ class Game {
       this.setResistance(Number(e.target.value) / 100);
     });
 
+    if (sliderB) {
+      sliderB.addEventListener("input", (e) => {
+        this.setResistanceB(Number(e.target.value) / 100);
+      });
+    }
+
     document.getElementById("btn-res-down").addEventListener("click", () => {
       this.sound.playClick(440, 0.04);
       this.setResistance(this.resistance - 0.05);
@@ -464,12 +483,20 @@ class Game {
     }
   }
 
-  getCoilIntensity() {
-    return Math.max(0.15, 1 - this.resistance * 0.85);
+  setResistanceB(value) {
+    this.resistanceB = Math.min(1, Math.max(0, value));
+    if (this.syncRheostatUI) {
+      this.syncRheostatUI();
+    }
   }
 
-  getConveyorSpeed() {
-    return 145 * this.getCoilIntensity();
+  getCoilIntensity(node = "A") {
+    const res = node === "B" && this.selectedLevel >= 2 ? this.resistanceB : this.resistance;
+    return Math.max(0.15, 1 - res * 0.85);
+  }
+
+  getConveyorSpeed(node = "A") {
+    return 145 * this.getCoilIntensity(node);
   }
 
   createBarriers() {
@@ -490,10 +517,10 @@ class Game {
 
   createConveyors() {
     return [
-      { x: 70, y: 414, w: 180, h: 10, dir: 1, offset: 0 },
-      { x: 710, y: 414, w: 180, h: 10, dir: -1, offset: 0 },
-      { x: 295, y: 266, w: 140, h: 8, dir: 1, offset: 0 },
-      { x: 525, y: 266, w: 140, h: 8, dir: -1, offset: 0 },
+      { x: 70, y: 414, w: 180, h: 10, dir: 1, offset: 0, node: "A" },
+      { x: 710, y: 414, w: 180, h: 10, dir: -1, offset: 0, node: "B" },
+      { x: 295, y: 266, w: 140, h: 8, dir: 1, offset: 0, node: "A" },
+      { x: 525, y: 266, w: 140, h: 8, dir: -1, offset: 0, node: "B" },
     ];
   }
 
@@ -620,6 +647,10 @@ class Game {
       if (this.keys["KeyE"] || this.keys["Equal"] || this.keys["BracketRight"]) {
         this.setResistance(this.resistance + resSpeed * dt);
       }
+      if (this.selectedLevel >= 2) {
+        if (this.keys["KeyZ"]) this.setResistanceB(this.resistanceB - resSpeed * dt);
+        if (this.keys["KeyC"]) this.setResistanceB(this.resistanceB + resSpeed * dt);
+      }
 
       // Advance step-by-step tutorial in Level 1
       if (this.selectedLevel === 1) {
@@ -635,13 +666,12 @@ class Game {
       }
     }
 
-    const coilHeat = this.getCoilIntensity();
-    for (const ch of this.chambers) {
-      ch.heat = coilHeat;
-    }
+    this.chambers.forEach((ch, idx) => {
+      ch.heat = this.getCoilIntensity(idx === 2 ? "B" : "A");
+    });
 
-    const convSpeed = this.getConveyorSpeed();
     for (const c of this.conveyors) {
+      const convSpeed = this.getConveyorSpeed(c.node || "A");
       c.offset = (c.offset + convSpeed * c.dir * dt) % 24;
       if (c.offset < 0) c.offset += 24;
     }
@@ -651,7 +681,7 @@ class Game {
         const onX = this.player.x > c.x && this.player.x < c.x + c.w;
         const onY = Math.abs(this.player.y - c.y) <= 12;
         if (onX && onY) {
-          this.player.x += convSpeed * c.dir * dt;
+          this.player.x += this.getConveyorSpeed(c.node || "A") * c.dir * dt;
           break;
         }
       }
@@ -1060,8 +1090,8 @@ class Game {
   }
 
   drawConveyors(ctx) {
-    const intensity = this.getCoilIntensity();
     for (const c of this.conveyors) {
+      const intensity = this.getCoilIntensity(c.node || "A");
       ctx.save();
 
       // Belt housing
