@@ -60,6 +60,183 @@ class SoundManager {
   }
 }
 
+class Player {
+  constructor(x, y, sound) {
+    this.x = x;
+    this.y = y;
+    this.w = 28;
+    this.h = 52;
+    this.vx = 0;
+    this.vy = 0;
+
+    this.moveSpeed = 250;
+    this.accel = 1900;
+    this.friction = 1700;
+    this.gravity = 1350;
+    this.jumpForce = -520;
+
+    this.isGrounded = true;
+    this.facing = 1;
+    this.walkCycle = 0;
+    this.idleTime = 0;
+    this.sound = sound;
+  }
+
+  update(dt, keys) {
+    const moveLeft = keys["ArrowLeft"] || keys["KeyA"];
+    const moveRight = keys["ArrowRight"] || keys["KeyD"];
+    const jumpPressed = keys["ArrowUp"] || keys["KeyW"] || keys["Space"];
+
+    let dir = 0;
+    if (moveLeft) dir -= 1;
+    if (moveRight) dir += 1;
+
+    if (dir !== 0) {
+      this.facing = dir;
+      this.vx += dir * this.accel * dt;
+      if (Math.abs(this.vx) > this.moveSpeed) {
+        this.vx = dir * this.moveSpeed;
+      }
+    } else {
+      const decel = this.friction * dt;
+      if (Math.abs(this.vx) <= decel) {
+        this.vx = 0;
+      } else {
+        this.vx -= Math.sign(this.vx) * decel;
+      }
+    }
+
+    if (jumpPressed && this.isGrounded) {
+      this.vy = this.jumpForce;
+      this.isGrounded = false;
+      if (this.sound) this.sound.playClick(320, 0.08);
+    }
+
+    // Gravity
+    this.vy += this.gravity * dt;
+
+    // Integrate position
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    // Horizontal boundary collision
+    const minX = this.w / 2 + 14;
+    const maxX = CONFIG.WIDTH - this.w / 2 - 14;
+    if (this.x < minX) {
+      this.x = minX;
+      this.vx = 0;
+    } else if (this.x > maxX) {
+      this.x = maxX;
+      this.vx = 0;
+    }
+
+    // Ground detection
+    if (this.y >= CONFIG.FLOOR_Y) {
+      this.y = CONFIG.FLOOR_Y;
+      this.vy = 0;
+      this.isGrounded = true;
+    }
+
+    // Animation timers
+    if (this.isGrounded && Math.abs(this.vx) > 12) {
+      this.walkCycle += dt * (Math.abs(this.vx) / 28);
+    } else {
+      this.walkCycle = 0;
+    }
+    this.idleTime += dt;
+  }
+
+  render(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // Subtle ground shadow
+    const shadowScale = Math.max(0.4, 1 - (CONFIG.FLOOR_Y - this.y) / 180);
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.42 * shadowScale})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 16 * shadowScale, 4 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.scale(this.facing, 1);
+
+    const isMoving = this.isGrounded && Math.abs(this.vx) > 12;
+    const bob = isMoving
+      ? Math.abs(Math.sin(this.walkCycle)) * -3
+      : Math.sin(this.idleTime * 2.5) * 1;
+    const legSwing = isMoving
+      ? Math.sin(this.walkCycle) * 0.55
+      : !this.isGrounded
+        ? 0.35
+        : 0;
+    const armSwing = isMoving
+      ? -Math.sin(this.walkCycle) * 0.45
+      : !this.isGrounded
+        ? -0.5
+        : 0;
+
+    ctx.translate(0, bob);
+
+    // Back leg
+    this.drawLimb(ctx, -3, -18, 6, 18, -legSwing, "#1e293b");
+    // Front leg
+    this.drawLimb(ctx, 2, -18, 6, 18, legSwing, "#334155");
+
+    // Power pack on back
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-13, -38, 7, 18);
+    ctx.strokeRect(-13, -38, 7, 18);
+
+    // Power pack glowing cell
+    ctx.fillStyle = CONFIG.ACCENT_AMBER;
+    ctx.fillRect(-11, -34, 3, 8);
+
+    // Torso (insulated lab suit)
+    ctx.fillStyle = "#475569";
+    ctx.strokeStyle = "#64748b";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-8, -40, 16, 23, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Chestamber indicator
+    ctx.fillStyle = CONFIG.ACCENT_CYAN;
+    ctx.fillRect(1, -34, 4, 3);
+
+    // Head / Helmet
+    ctx.fillStyle = "#cbd5e1";
+    ctx.beginPath();
+    ctx.roundRect(-8, -54, 16, 14, 5);
+    ctx.fill();
+
+    // Glowing Visor
+    ctx.save();
+    ctx.shadowColor = "rgba(255, 166, 43, 0.85)";
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = CONFIG.ACCENT_AMBER;
+    ctx.fillRect(1, -50, 7, 5);
+    ctx.restore();
+
+    // Front arm
+    this.drawLimb(ctx, 0, -37, 5, 15, armSwing, "#64748b");
+
+    ctx.restore();
+  }
+
+  drawLimb(ctx, x, y, w, h, angle, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, 0, w, h, 2.5);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 class Game {
   constructor(canvas) {
     this.canvas = canvas;
@@ -78,13 +255,29 @@ class Game {
     this.state = "MENU"; // "MENU" | "PLAYING"
     this.selectedLevel = 1;
     this.sound = new SoundManager();
+    this.keys = {};
+    this.player = new Player(140, CONFIG.FLOOR_Y, this.sound);
 
     this.chambers = this.createChambers();
     this.cables = this.createCables();
     this.particles = this.createParticles(36);
 
+    this.initInput();
     this.initUI();
     this.loop = this.loop.bind(this);
+  }
+
+  initInput() {
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(e.code)) {
+        e.preventDefault();
+      }
+      this.keys[e.code] = true;
+    });
+
+    window.addEventListener("keyup", (e) => {
+      this.keys[e.code] = false;
+    });
   }
 
   initUI() {
@@ -219,6 +412,10 @@ class Game {
   update(dt) {
     this.elapsed += dt;
 
+    if (this.state === "PLAYING") {
+      this.player.update(dt, this.keys);
+    }
+
     for (const p of this.particles) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -237,6 +434,9 @@ class Game {
     this.drawCables(ctx);
     this.drawFloor(ctx);
     this.drawChambers(ctx);
+    if (this.state === "PLAYING") {
+      this.player.render(ctx);
+    }
     this.drawParticles(ctx);
     this.drawHUD(ctx);
   }
