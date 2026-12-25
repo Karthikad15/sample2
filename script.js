@@ -278,6 +278,7 @@ class Game {
 
     this.chambers = this.createChambers();
     this.platforms = this.createPlatforms();
+    this.conveyors = this.createConveyors();
     this.cables = this.createCables();
     this.particles = this.createParticles(36);
 
@@ -410,6 +411,19 @@ class Game {
     return Math.max(0.15, 1 - this.resistance * 0.85);
   }
 
+  getConveyorSpeed() {
+    return 145 * this.getCoilIntensity();
+  }
+
+  createConveyors() {
+    return [
+      { x: 70, y: 414, w: 180, h: 10, dir: 1, offset: 0 },
+      { x: 710, y: 414, w: 180, h: 10, dir: -1, offset: 0 },
+      { x: 295, y: 266, w: 140, h: 8, dir: 1, offset: 0 },
+      { x: 525, y: 266, w: 140, h: 8, dir: -1, offset: 0 },
+    ];
+  }
+
   createPlatforms() {
     return [
       { x: 90, y: 344, w: 170, h: 14, accent: CONFIG.ACCENT_CYAN },
@@ -498,6 +512,23 @@ class Game {
       ch.heat = coilHeat;
     }
 
+    const convSpeed = this.getConveyorSpeed();
+    for (const c of this.conveyors) {
+      c.offset = (c.offset + convSpeed * c.dir * dt) % 24;
+      if (c.offset < 0) c.offset += 24;
+    }
+
+    if (this.state === "PLAYING" && this.player.isGrounded) {
+      for (const c of this.conveyors) {
+        const onX = this.player.x > c.x && this.player.x < c.x + c.w;
+        const onY = Math.abs(this.player.y - c.y) <= 12;
+        if (onX && onY) {
+          this.player.x += convSpeed * c.dir * dt;
+          break;
+        }
+      }
+    }
+
     for (const p of this.particles) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -517,6 +548,7 @@ class Game {
     this.drawFloor(ctx);
     this.drawChambers(ctx);
     this.drawPlatforms(ctx);
+    this.drawConveyors(ctx);
     if (this.state === "PLAYING") {
       this.player.render(ctx);
     }
@@ -653,6 +685,49 @@ class Game {
       refl.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = refl;
       ctx.fillRect(ch.x - ch.w * 1.2, CONFIG.FLOOR_Y, ch.w * 2.4, 70);
+    }
+  }
+
+  drawConveyors(ctx) {
+    const intensity = this.getCoilIntensity();
+    for (const c of this.conveyors) {
+      ctx.save();
+
+      // Belt housing
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, c.h, c.h / 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Moving tread cleats
+      ctx.beginPath();
+      ctx.rect(c.x + 4, c.y + 1, c.w - 8, c.h - 2);
+      ctx.clip();
+
+      ctx.strokeStyle = `rgba(255, 166, 43, ${(0.35 + 0.55 * intensity).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      for (let tx = c.x - 24 + c.offset; tx < c.x + c.w + 24; tx += 24) {
+        ctx.beginPath();
+        ctx.moveTo(tx, c.y + 2);
+        ctx.lineTo(tx + 5 * c.dir, c.y + c.h / 2);
+        ctx.lineTo(tx, c.y + c.h - 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // End rollers
+      const r = c.h / 2 - 1;
+      for (const rx of [c.x + r + 1, c.x + c.w - r - 1]) {
+        ctx.save();
+        ctx.fillStyle = "#475569";
+        ctx.beginPath();
+        ctx.arc(rx, c.y + c.h / 2, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
   }
 
