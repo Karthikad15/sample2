@@ -1067,15 +1067,85 @@ class Game {
   drawHUD(ctx) {
     ctx.save();
     if (this.state === "PLAYING") {
+      const levelNames = ["COLD START", "SERIES LOAD", "HARMONIC SURGE", "OVERDRIVE"];
+      const levelName = levelNames[this.selectedLevel - 1] || "CALIBRATION";
+
+      // Top-left: Level & Objective
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.fillStyle = CONFIG.TEXT_PRIMARY;
-      ctx.font = "600 14px system-ui, -apple-system, sans-serif";
-      ctx.fillText("FILAMENT RHEOSTAT", 18, 14);
+      ctx.font = "700 13px system-ui, -apple-system, sans-serif";
+      ctx.fillText(`LVL 0${this.selectedLevel} // ${levelName}`, 18, 12);
 
       ctx.fillStyle = CONFIG.ACCENT_AMBER;
       ctx.font = "11px monospace";
-      ctx.fillText(`LEVEL 0${this.selectedLevel} // ACTIVE`, 18, 34);
+      ctx.fillText("OBJ: NAVIGATE GATES & REGULATE COIL LOAD", 18, 30);
+
+      // Top-center: Barrier Phase Indicators
+      const startX = this.width / 2 - 78;
+      ctx.fillStyle = "rgba(11, 15, 23, 0.72)";
+      ctx.strokeStyle = "#263042";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(startX, 10, 156, 26, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      this.barriers.forEach((b, idx) => {
+        const phase = this.getBarrierPhase(b);
+        const bx = startX + 26 + idx * 52;
+        ctx.fillStyle = phase.color;
+        ctx.beginPath();
+        ctx.arc(bx - 10, 23, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = CONFIG.TEXT_PRIMARY;
+        ctx.font = "600 10px monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`G${idx + 1}`, bx - 2, 23);
+      });
+
+      // Bottom-right: Resistance, Conveyor Speed & Player Status
+      const boxW = 228;
+      const boxH = 56;
+      const boxX = this.width - boxW - 16;
+      const boxY = this.height - boxH - 14;
+
+      ctx.fillStyle = "rgba(11, 15, 23, 0.78)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      const resPct = Math.round(this.resistance * 100);
+      const convSpeed = Math.round(this.getConveyorSpeed());
+      const statusText =
+        this.player.hitFlash > 0
+          ? "SHOCKED"
+          : !this.player.isGrounded
+            ? "AIRBORNE"
+            : "NOMINAL";
+      const statusColor =
+        this.player.hitFlash > 0
+          ? "#ef4444"
+          : !this.player.isGrounded
+            ? CONFIG.ACCENT_AMBER
+            : CONFIG.ACCENT_CYAN;
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`RES: ${resPct} \u03A9`, boxX + 12, boxY + 10);
+      ctx.fillText(`CONV: ${convSpeed} px/s`, boxX + 106, boxY + 10);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("STATUS:", boxX + 12, boxY + 32);
+      ctx.fillStyle = statusColor;
+      ctx.fillText(statusText, boxX + 68, boxY + 32);
     }
 
     ctx.textAlign = "right";
