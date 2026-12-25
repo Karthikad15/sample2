@@ -291,17 +291,19 @@ class Game {
     this.shakeTime = 0;
     this.isRunning = false;
 
-    this.state = "MENU"; // "MENU" | "PLAYING"
+    this.state = "MENU"; // "MENU" | "PLAYING" | "LEVEL_COMPLETE"
     this.selectedLevel = 1;
     this.resistance = 0.5; // 0.0 (max glow) -> 1.0 (min glow)
     this.sound = new SoundManager();
     this.keys = {};
-    this.player = new Player(140, CONFIG.FLOOR_Y, this.sound);
+    this.player = new Player(100, CONFIG.FLOOR_Y, this.sound);
 
     this.chambers = this.createChambers();
-    this.platforms = this.createPlatforms();
-    this.conveyors = this.createConveyors();
-    this.barriers = this.createBarriers();
+    this.platforms = [];
+    this.conveyors = [];
+    this.barriers = [];
+    this.goal = { x: 710, y: 294 };
+    this.loadLevel(this.selectedLevel);
     this.cables = this.createCables();
     this.particles = this.createParticles(36);
 
@@ -355,6 +357,7 @@ class Game {
 
     document.getElementById("btn-play").addEventListener("click", () => {
       this.sound.playClick(640, 0.09);
+      this.loadLevel(this.selectedLevel);
       this.state = "PLAYING";
       showPanel(null);
       inGameControls.classList.remove("hidden");
@@ -461,6 +464,36 @@ class Game {
       { x: 295, y: 266, w: 140, h: 8, dir: 1, offset: 0 },
       { x: 525, y: 266, w: 140, h: 8, dir: -1, offset: 0 },
     ];
+  }
+
+  loadLevel(levelNum) {
+    this.selectedLevel = levelNum;
+    this.player.x = 100;
+    this.player.y = CONFIG.FLOOR_Y;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.hitFlash = 0;
+    this.setResistance(levelNum === 1 ? 0.65 : 0.5);
+
+    if (levelNum === 1) {
+      // Guided beginner-friendly stage: simple platforms, calm conveyor, 1 barrier
+      this.platforms = [
+        { x: 170, y: 354, w: 160, h: 14, accent: CONFIG.ACCENT_CYAN },
+        { x: 580, y: 294, w: 200, h: 14, accent: CONFIG.ACCENT_AMBER },
+      ];
+      this.conveyors = [
+        { x: 240, y: 414, w: 180, h: 10, dir: 1, offset: 0 },
+      ];
+      this.barriers = [
+        { x: 520, y1: 356, y2: 424, offset: 0.0 },
+      ];
+      this.goal = { x: 710, y: 294 };
+    } else {
+      this.platforms = this.createPlatforms();
+      this.conveyors = this.createConveyors();
+      this.barriers = this.createBarriers();
+      this.goal = { x: 480, y: 204 };
+    }
   }
 
   createPlatforms() {
@@ -592,6 +625,16 @@ class Game {
           }
         }
       }
+
+      // Check goal terminal
+      if (Math.abs(this.player.x - this.goal.x) < 24 && Math.abs(this.player.y - this.goal.y) < 36) {
+        this.sound.playClick(780, 0.15);
+        if (this.selectedLevel < 4) {
+          this.loadLevel(this.selectedLevel + 1);
+        } else {
+          this.loadLevel(1);
+        }
+      }
     }
 
     for (const p of this.particles) {
@@ -622,6 +665,10 @@ class Game {
     this.drawConveyors(ctx);
     this.drawBarriers(ctx);
     if (this.state === "PLAYING") {
+      this.drawGoal(ctx);
+      if (this.selectedLevel === 1) {
+        this.drawLevel1Guides(ctx);
+      }
       this.player.render(ctx);
     }
     this.drawParticles(ctx);
@@ -759,6 +806,46 @@ class Game {
       ctx.fillStyle = refl;
       ctx.fillRect(ch.x - ch.w * 1.2, CONFIG.FLOOR_Y, ch.w * 2.4, 70);
     }
+  }
+
+  drawGoal(ctx) {
+    const gx = this.goal.x;
+    const gy = this.goal.y;
+    const pulse = 0.65 + 0.35 * Math.sin(this.elapsed * 4);
+
+    ctx.save();
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = CONFIG.ACCENT_CYAN;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(gx - 14, gy - 42, 28, 42, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.shadowColor = CONFIG.ACCENT_CYAN;
+    ctx.shadowBlur = 12 * pulse;
+    ctx.fillStyle = `rgba(56, 189, 248, ${pulse.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(gx, gy - 24, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = CONFIG.ACCENT_CYAN;
+    ctx.font = "700 9px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("EXIT", gx, gy - 48);
+    ctx.restore();
+  }
+
+  drawLevel1Guides(ctx) {
+    ctx.save();
+    ctx.font = "600 10px monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(148, 163, 184, 0.78)";
+    ctx.fillText("1. MOVE: A/D  JUMP: SPACE", 150, 326);
+    ctx.fillText("2. RHEOSTAT: Q / E (OR SLIDER)", 330, 388);
+    ctx.fillText("3. CROSS ON CYAN", 520, 326);
+    ctx.restore();
   }
 
   drawBarriers(ctx) {
@@ -1051,6 +1138,16 @@ class Game {
             this.shakeTime = 0.16;
             this.sound.playClick(160, 0.12);
           }
+        }
+      }
+
+      // Check goal terminal
+      if (Math.abs(this.player.x - this.goal.x) < 24 && Math.abs(this.player.y - this.goal.y) < 36) {
+        this.sound.playClick(780, 0.15);
+        if (this.selectedLevel < 4) {
+          this.loadLevel(this.selectedLevel + 1);
+        } else {
+          this.loadLevel(1);
         }
       }
     }
