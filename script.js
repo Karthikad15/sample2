@@ -19,6 +19,8 @@ class SoundManager {
   constructor() {
     this.enabled = true;
     this.ctx = null;
+    this.humOsc = null;
+    this.humGain = null;
   }
 
   ensureContext() {
@@ -35,8 +37,46 @@ class SoundManager {
     return this.ctx;
   }
 
+  startAmbience() {
+    const ctx = this.ensureContext();
+    if (!ctx || this.humOsc) return;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(60, ctx.currentTime);
+    gain.gain.setValueAtTime(0.025, ctx.currentTime);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+
+    this.humOsc = osc;
+    this.humGain = gain;
+  }
+
+  updateAmbience(intensity) {
+    if (!this.enabled || !this.humGain || !this.ctx) return;
+    const targetGain = 0.015 + intensity * 0.03;
+    this.humGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.1);
+  }
+
+  stopAmbience() {
+    if (this.humOsc) {
+      this.humOsc.stop();
+      this.humOsc.disconnect();
+      this.humOsc = null;
+      this.humGain = null;
+    }
+  }
+
   toggle() {
     this.enabled = !this.enabled;
+    if (!this.enabled) {
+      this.stopAmbience();
+    } else {
+      this.startAmbience();
+    }
     return this.enabled;
   }
 
@@ -309,6 +349,7 @@ class Game {
     this.loadLevel(this.selectedLevel);
     this.cables = this.createCables();
     this.particles = this.createParticles(36);
+    this.sparks = [];
 
     this.initInput();
     this.initUI();
@@ -379,6 +420,7 @@ class Game {
 
     document.getElementById("btn-play").addEventListener("click", () => {
       this.sound.playClick(640, 0.09);
+      this.sound.startAmbience();
       this.loadLevel(this.selectedLevel);
       this.state = "PLAYING";
       showPanel(null);
@@ -671,6 +713,7 @@ class Game {
     this.chambers.forEach((ch, idx) => {
       ch.heat = this.getCoilIntensity(idx === 2 ? "B" : "A");
     });
+    this.sound.updateAmbience(this.getCoilIntensity("A"));
 
     for (const c of this.conveyors) {
       const convSpeed = this.getConveyorSpeed(c.node || "A");
@@ -746,6 +789,39 @@ class Game {
       }
       if (p.x < 0) p.x = this.width;
       if (p.x > this.width) p.x = 0;
+    }
+
+    // Emit occasional sparks from HOT anodes
+    if (this.state === "PLAYING" && this.sparks.length < 40) {
+      for (const h of this.hazards) {
+        if (this.getHazardState(h).active && Math.random() < 0.15) {
+          this.spawnSparks(h.x, h.y - h.h * 0.7, 1, "#fca5a5");
+        }
+      }
+    }
+
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const s = this.sparks[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vy += 380 * dt;
+      s.life -= dt;
+      if (s.life <= 0) {
+        this.sparks.splice(i, 1);
+      }
+    }
+  }
+
+  spawnSparks(x, y, count = 6, color = CONFIG.ACCENT_AMBER) {
+    for (let i = 0; i < count && this.sparks.length < 45; i++) {
+      this.sparks.push({
+        x,
+        y,
+        vx: (Math.random() - 0.5) * 140,
+        vy: -40 - Math.random() * 110,
+        life: 0.25 + Math.random() * 0.25,
+        color,
+      });
     }
   }
 
@@ -1325,6 +1401,12 @@ class Game {
 
   drawParticles(ctx) {
     ctx.save();
+    for (const s of this.sparks) {
+      ctx.fillStyle = s.color;
+      ctx.globalAlpha = Math.max(0, s.life * 2.2);
+      ctx.fillRect(s.x, s.y, 2.5, 2.5);
+    }
+    ctx.globalAlpha = 1;
     if (this.state === "PLAYING") {
       const halfW = this.player.w * 0.42;
       const barrierHalfW = 6;
